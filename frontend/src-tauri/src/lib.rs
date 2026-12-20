@@ -5,6 +5,7 @@ use tauri::{Manager, PhysicalPosition, PhysicalSize};
 mod appbar;
 mod autostart;
 mod backend;
+mod config;
 mod external_window;
 mod mouse_tracker;
 mod overlay;
@@ -63,6 +64,11 @@ pub fn run() {
       power::run_power_action,
       backend::reap_backend_for_update,
       backend::resume_backend_after_failed_update,
+      backend::ensure_backend_running,
+      backend::stop_backend,
+      backend::is_backend_running,
+      config::read_config,
+      config::update_config_value,
       shelf::list_shelf,
       shelf::add_shelf_paths,
       shelf::remove_shelf_item,

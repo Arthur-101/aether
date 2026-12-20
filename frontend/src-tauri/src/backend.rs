@@ -223,3 +223,23 @@ pub fn reap_backend_for_update(app: AppHandle) {
 pub fn resume_backend_after_failed_update(app: AppHandle) {
     start(&app);
 }
+
+/// Ensures the Python daemon is running (for on-demand lazy startup).
+#[tauri::command]
+pub fn ensure_backend_running(app: AppHandle) {
+    start(&app);
+}
+
+/// Stops the Python daemon spawned by this launch (no-op for external dev daemons).
+#[tauri::command]
+pub fn stop_backend(app: AppHandle) {
+    stop(&app);
+}
+
+/// Reports whether the local Python backend answers `/health`.
+#[tauri::command]
+pub async fn is_backend_running() -> bool {
+    tauri::async_runtime::spawn_blocking(health_ok)
+        .await
+        .unwrap_or(false)
+}

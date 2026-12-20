@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import type {
   AppConfig,
@@ -183,6 +183,22 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
   const subscribeMouse = useCallback((cb: MouseSubscriber) => {
     mouseListenersRef.current.add(cb);
     return () => mouseListenersRef.current.delete(cb);
+  }, []);
+
+  // Preload config.json natively in Tauri so frame 1 paints the user's real
+  // bar style, opacity, gauges, and theme without waiting on Python.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    void invoke<AppConfig | null>('read_config')
+      .then((loaded) => {
+        if (cancelled || !loaded) return;
+        setConfig((prev) => prev ?? loaded);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // In Tauri, receive base CPU/RAM/uptime telemetry and global cursor position
