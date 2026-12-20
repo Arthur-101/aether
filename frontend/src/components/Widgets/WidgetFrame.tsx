@@ -1,5 +1,11 @@
 import React, { useState } from 'react';
 import { GripVertical, Pin, PinOff, X } from 'lucide-react';
+import {
+  MEDIA_FRAME_SVG_PATHS,
+  mediaFrameShapeStyle,
+  shapeClipPathId,
+  type MediaFrameShape,
+} from '../../widgets/mediaFrameShapes';
 import { WIDGET_LABELS, type WidgetKind } from '../../widgets/types';
 
 interface WidgetFrameProps {
@@ -8,6 +14,8 @@ interface WidgetFrameProps {
   alwaysOnTop: boolean;
   /** Corner radius of the card, in pixels. */
   radius: number;
+  /** Optional silhouette shape (used by the Media frame widget). */
+  frameShape?: MediaFrameShape;
   /**
    * `cozy` swaps the dark glass for the warm media-card surface, `newsprint`
    * paints opaque paper with ink rules, `blueprint` paints a deep drafting
@@ -48,6 +56,7 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
   kind,
   alwaysOnTop,
   radius,
+  frameShape = 'rounded',
   tone = 'default',
   backdrop = null,
   clearSurface = false,
@@ -59,6 +68,9 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
 }) => {
   const [hovered, setHovered] = useState(false);
   const stop = (event: React.PointerEvent) => event.stopPropagation();
+  const shapeInfo = mediaFrameShapeStyle(frameShape, radius);
+  const clipId = shapeClipPathId(frameShape);
+  const svgPath = MEDIA_FRAME_SVG_PATHS[frameShape];
   const cozy = tone === 'cozy';
   const newsprint = tone === 'newsprint';
   const aura = tone === 'aura';
@@ -81,7 +93,9 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
       data-aether-interactive
       data-tone={tone}
       style={{
-        borderRadius: radius,
+        borderRadius: shapeInfo.borderRadius,
+        ...(shapeInfo.clipPath ? { clipPath: shapeInfo.clipPath } : {}),
+        ...(shapeInfo.isClipped ? { borderColor: 'transparent', borderWidth: 0 } : {}),
         ...(clearSurface
           ? {
               background: 'transparent',
@@ -103,6 +117,37 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
         alwaysOnTop ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       }`}
     >
+      {clipId && svgPath ? (
+        <svg
+          width="0"
+          height="0"
+          aria-hidden
+          className="pointer-events-none absolute"
+        >
+          <defs>
+            <clipPath id={clipId} clipPathUnits="objectBoundingBox">
+              <path d={svgPath} />
+            </clipPath>
+          </defs>
+        </svg>
+      ) : null}
+
+      {shapeInfo.isClipped && svgPath && !clearSurface ? (
+        <svg
+          aria-hidden
+          viewBox="0 0 1 1"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 z-30 h-full w-full"
+        >
+          <path
+            d={svgPath}
+            fill="none"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      ) : null}
       {showCozyBackdrop ? (
         <div aria-hidden className="cozy-backdrop">
           {backdrop ? (
@@ -134,8 +179,14 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
       {/* Header bar — the kind and controls fade in on hover. */}
       <div
         className={`${
-          floatingHeader ? 'absolute inset-x-0 top-0 z-20' : 'relative shrink-0'
-        } flex items-center gap-1.5 px-2.5 pt-1.5 transition-opacity duration-150 ${
+          floatingHeader
+            ? shapeInfo.insetControls
+              ? 'absolute inset-x-0 top-3 z-20 justify-center'
+              : 'absolute inset-x-0 top-0 z-20'
+            : 'relative shrink-0'
+        } flex items-center gap-1.5 px-2.5 ${
+          shapeInfo.insetControls ? 'pt-0' : 'pt-1.5'
+        } transition-opacity duration-150 ${
           hovered
             ? 'opacity-100'
             : 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100'
@@ -154,11 +205,11 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
           </span>
         ) : null}
         <div
-          className={`ml-auto flex shrink-0 items-center gap-0.5 ${
+          className={`${shapeInfo.insetControls ? '' : 'ml-auto'} flex shrink-0 items-center gap-0.5 ${
             minimalHeader
               ? `border border-[var(--aether-line)] bg-[var(--aether-fill)] px-1 py-0.5 ${
                   blueprint ? 'rounded-none' : 'rounded-full'
-                } ${aura ? 'backdrop-blur-sm' : ''}`
+                } ${aura || shapeInfo.insetControls ? 'backdrop-blur-sm' : ''}`
               : ''
           }`}
         >

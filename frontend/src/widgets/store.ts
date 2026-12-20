@@ -9,8 +9,13 @@
  */
 
 import {
+  isMediaFrameShape,
+  isMediaFrameSize,
+} from './mediaFrameShapes';
+import {
   WIDGET_KINDS,
   WIDGET_SIZES,
+  resolveWidgetSize,
   type DesktopWidget,
   type WidgetAppearanceOverrides,
   type WidgetKind,
@@ -48,7 +53,7 @@ function finiteNumber(value: unknown): number | null {
 
 /** Clamps a stored position so at least a sliver of the widget stays reachable. */
 function onScreen(widget: DesktopWidget): DesktopWidget {
-  const { width, height } = WIDGET_SIZES[widget.kind];
+  const { width, height } = resolveWidgetSize(widget);
   const maxX = Math.max(MARGIN, window.innerWidth - KEEP_VISIBLE);
   const maxY = Math.max(MARGIN, window.innerHeight - KEEP_VISIBLE);
   return {
@@ -59,8 +64,8 @@ function onScreen(widget: DesktopWidget): DesktopWidget {
 }
 
 function overlaps(a: DesktopWidget, b: DesktopWidget): boolean {
-  const aSize = WIDGET_SIZES[a.kind];
-  const bSize = WIDGET_SIZES[b.kind];
+  const aSize = resolveWidgetSize(a);
+  const bSize = resolveWidgetSize(b);
   return (
     a.x < b.x + bSize.width &&
     b.x < a.x + aSize.width &&
@@ -86,7 +91,7 @@ function reflowWidgets(widgets: DesktopWidget[]): DesktopWidget[] {
         if (!overlaps(next, other)) continue;
         next = {
           ...next,
-          y: other.y + WIDGET_SIZES[other.kind].height + GAP,
+          y: other.y + resolveWidgetSize(other).height + GAP,
         };
         moved = true;
       }
@@ -158,6 +163,12 @@ function normalizeWidgetAppearance(
   }
   if (raw.widget_media_fit === 'cover' || raw.widget_media_fit === 'contain') {
     out.widget_media_fit = raw.widget_media_fit;
+  }
+  if (isMediaFrameSize(raw.widget_media_size)) {
+    out.widget_media_size = raw.widget_media_size;
+  }
+  if (isMediaFrameShape(raw.widget_media_shape)) {
+    out.widget_media_shape = raw.widget_media_shape;
   }
   return Object.keys(out).length ? out : undefined;
 }
@@ -274,7 +285,7 @@ export function defaultWidgetPosition(
 
   const clears = (x: number, y: number) =>
     !existing.some((widget) => {
-      const other = WIDGET_SIZES[widget.kind];
+      const other = resolveWidgetSize(widget);
       const overlapsHorizontally =
         widget.x < x + width + GAP && x < widget.x + other.width + GAP;
       const overlapsVertically =

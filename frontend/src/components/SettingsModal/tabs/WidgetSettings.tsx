@@ -19,6 +19,12 @@ import {
   type WidgetKind,
 } from '../../../widgets/types';
 import {
+  MEDIA_FRAME_SHAPES,
+  MEDIA_FRAME_SIZES,
+  MEDIA_FRAME_SVG_PATHS,
+  type MediaFrameShape,
+} from '../../../widgets/mediaFrameShapes';
+import {
   pickWidgetMedia,
   widgetMediaPatch,
 } from '../../Widgets/MediaFrameWidget';
@@ -398,6 +404,45 @@ const AuraThemePreview: React.FC<{ kind?: WidgetKind }> = ({ kind }) => {
   );
 };
 
+const ShapeGlyph: React.FC<{ shape: MediaFrameShape; active: boolean }> = ({
+  shape,
+  active,
+}) => {
+  const fill = active ? 'var(--aether-accent)' : 'currentColor';
+  const opacity = active ? 0.85 : 0.4;
+  const svgPath = MEDIA_FRAME_SVG_PATHS[shape];
+  if (svgPath) {
+    return (
+      <svg
+        aria-hidden
+        viewBox="0 0 1 1"
+        className="h-5 w-5 shrink-0"
+      >
+        <path d={svgPath} fill={fill} fillOpacity={opacity} />
+      </svg>
+    );
+  }
+  const style: React.CSSProperties =
+    shape === 'circle'
+      ? { borderRadius: '50%' }
+      : shape === 'pill'
+        ? { borderRadius: '9999px', height: 14, width: 22 }
+        : shape === 'arch'
+          ? { borderRadius: '9999px 9999px 4px 4px', height: 20, width: 16 }
+          : { borderRadius: 5 };
+  return (
+    <span
+      aria-hidden
+      className="inline-block h-5 w-5 shrink-0"
+      style={{
+        ...style,
+        backgroundColor: active ? 'var(--aether-accent)' : 'currentColor',
+        opacity,
+      }}
+    />
+  );
+};
+
 /**
  * Desktop widgets.
  *
@@ -501,6 +546,8 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
   const showTheme = Boolean(selected) && selected?.kind !== 'frame';
   const showClockFace = selected?.kind === 'clock';
   const frameFit = selected?.appearance?.widget_media_fit ?? 'cover';
+  const frameSize = selected?.appearance?.widget_media_size ?? 'landscape';
+  const frameShape = selected?.appearance?.widget_media_shape ?? 'rounded';
   const frameMediaName = selected?.appearance?.widget_media_name ?? '';
   const themeTitle =
     selected?.kind === 'date'
@@ -692,6 +739,94 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
               </div>
               <p className={`${settingsHintClass} mt-1`}>
                 Fill crops to the frame; Fit shows the whole image or video.
+              </p>
+            </div>
+
+            <div className="mt-3 border-t border-[var(--aether-line-soft)] pt-2.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className={settingsLabelClass}>Dimensions</span>
+                <span className="font-mono text-[9px] text-[var(--aether-text-3)]">
+                  {(() => {
+                    const current = MEDIA_FRAME_SIZES.find((s) => s.id === frameSize);
+                    return current ? `${current.width} × ${current.height}` : '';
+                  })()}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {MEDIA_FRAME_SIZES.map((option) => {
+                  const active = frameSize === option.id;
+                  const maxDim = Math.max(option.width, option.height);
+                  const previewW = Math.max(10, Math.round((option.width / maxDim) * 20));
+                  const previewH = Math.max(10, Math.round((option.height / maxDim) * 20));
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => update({ widget_media_size: option.id })}
+                      className={`flex flex-col items-center gap-1 rounded-lg border px-1.5 py-2 text-center transition ${
+                        active
+                          ? 'border-[var(--aether-accent)] bg-[var(--aether-fill-2)] text-[var(--aether-text-1)]'
+                          : 'border-[var(--aether-line)] bg-black/15 text-[var(--aether-text-2)] hover:border-[var(--aether-line-strong)] hover:text-[var(--aether-text-1)]'
+                      }`}
+                    >
+                      <span className="grid h-5 w-5 place-items-center">
+                        <span
+                          aria-hidden
+                          className={`rounded-[3px] border ${
+                            active
+                              ? 'border-[var(--aether-accent)] bg-[var(--aether-accent)]/25'
+                              : 'border-current/50 bg-current/10'
+                          }`}
+                          style={{ width: previewW, height: previewH }}
+                        />
+                      </span>
+                      <span className="text-[9.5px] font-medium leading-none">
+                        {option.label}
+                      </span>
+                      <span className="font-mono text-[7.5px] leading-none text-[var(--aether-text-3)]">
+                        {option.width}×{option.height}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-3 border-t border-[var(--aether-line-soft)] pt-2.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className={settingsLabelClass}>Shape</span>
+                <span className="font-mono text-[9px] text-[var(--aether-text-3)]">
+                  {MEDIA_FRAME_SHAPES.find((s) => s.id === frameShape)?.label ?? 'Rounded'}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {MEDIA_FRAME_SHAPES.map((option) => {
+                  const active = frameShape === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => update({ widget_media_shape: option.id })}
+                      className={`flex flex-col items-center gap-1 rounded-lg border px-1.5 py-2 text-center transition ${
+                        active
+                          ? 'border-[var(--aether-accent)] bg-[var(--aether-fill-2)] text-[var(--aether-text-1)]'
+                          : 'border-[var(--aether-line)] bg-black/15 text-[var(--aether-text-2)] hover:border-[var(--aether-line-strong)] hover:text-[var(--aether-text-1)]'
+                      }`}
+                    >
+                      <ShapeGlyph shape={option.id} active={active} />
+                      <span className="text-[9.5px] font-medium leading-none">
+                        {option.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className={`${settingsHintClass} mt-1.5`}>
+                {frameShape === 'rounded'
+                  ? 'Uses the Corners slider below. Try Square or Large for circular and clover shapes.'
+                  : 'Preset shapes override the Corners slider. Controls center inside the shape on hover.'}
               </p>
             </div>
           </div>

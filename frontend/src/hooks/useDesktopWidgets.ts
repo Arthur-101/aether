@@ -34,10 +34,10 @@ import {
   WIDGET_MOVED_EVENT,
   WIDGET_PIN_EVENT,
   WIDGET_REMOVE_EVENT,
-  WIDGET_SIZES,
   WIDGET_STATE_EVENT,
   WIDGET_STATE_REQUEST,
   deviceScale,
+  resolveWidgetSize,
   type DesktopWidget,
   type WidgetAppearanceOverrides,
   type WidgetIdMessage,
@@ -119,7 +119,7 @@ export function useDesktopWidgets({
     if (!isTauri()) return;
     const ratio = deviceScale();
     const specs = widgets.map((widget) => {
-      const size = WIDGET_SIZES[widget.kind];
+      const size = resolveWidgetSize(widget);
       return {
         ...widget,
         x: Math.round(widget.x * ratio),

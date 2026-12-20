@@ -52,6 +52,8 @@ interface MediaFrameWidgetProps {
   url?: string;
   mediaType?: 'image' | 'video';
   fit?: 'cover' | 'contain';
+  /** Centers hover controls away from clipped corners on shaped frames. */
+  insetControls?: boolean;
   onUpdateAppearance: (patch: WidgetAppearanceOverrides) => void;
 }
 
@@ -65,6 +67,7 @@ export const MediaFrameWidget: React.FC<MediaFrameWidgetProps> = ({
   url,
   mediaType = 'image',
   fit = 'cover',
+  insetControls = false,
   onUpdateAppearance,
 }) => {
   const [hovered, setHovered] = useState(false);
@@ -130,9 +133,9 @@ export const MediaFrameWidget: React.FC<MediaFrameWidgetProps> = ({
 
       {hasMedia ? (
         <div
-          className={`absolute bottom-1.5 right-1.5 z-20 flex items-center gap-1 transition-opacity duration-150 ${
-            hovered ? 'opacity-100' : 'pointer-events-none opacity-0'
-          }`}
+          className={`absolute z-20 flex items-center gap-1 transition-opacity duration-150 ${
+            insetControls ? 'bottom-3 left-1/2 -translate-x-1/2' : 'bottom-1.5 right-1.5'
+          } ${hovered ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
         >
           <button
             type="button"

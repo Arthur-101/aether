@@ -225,6 +225,9 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
     state.wallpaper
   );
 
+  const frameShape =
+    kind === 'frame' ? (self?.appearance?.widget_media_shape ?? 'rounded') : 'rounded';
+
   return (
     <div
       data-theme={state.theme}
@@ -249,6 +252,7 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
         kind={kind}
         alwaysOnTop={alwaysOnTop}
         radius={widgetAppearance.widget_radius}
+        frameShape={frameShape}
         tone={surface.tone}
         backdrop={surface.backdrop}
         clearSurface={surface.clearSurface}
@@ -281,6 +285,7 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
             url={self?.appearance?.widget_media_url}
             mediaType={self?.appearance?.widget_media_type}
             fit={self?.appearance?.widget_media_fit}
+            insetControls={frameShape !== 'rounded'}
             onUpdateAppearance={updateAppearance}
           />
         ) : null}

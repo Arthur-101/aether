@@ -13,6 +13,11 @@ import type {
   TimeFormat,
   WidgetTheme,
 } from '../types/ipc';
+import {
+  MEDIA_FRAME_SIZE_MAP,
+  type MediaFrameShape,
+  type MediaFrameSize,
+} from './mediaFrameShapes';
 
 export type WidgetKind = 'media' | 'clock' | 'date' | 'frame';
 
@@ -65,6 +70,10 @@ export interface WidgetAppearanceOverrides {
   widget_media_name?: string;
   /** `cover` fills the card, `contain` shows the whole file. */
   widget_media_fit?: 'cover' | 'contain';
+  /** Preset dimension for a media frame widget. */
+  widget_media_size?: MediaFrameSize;
+  /** Frame silhouette (Google Material-style shapes for media frames). */
+  widget_media_shape?: MediaFrameShape;
 }
 
 export interface WidgetSize {
@@ -73,9 +82,8 @@ export interface WidgetSize {
 }
 
 /**
- * Fixed content sizes. Widgets are not resizable: each kind has one layout that
- * is measured to fit its content, which keeps the native window from ever
- * clipping or padding the card.
+ * Default fixed content sizes per widget kind. Media frames can also choose
+ * from `MEDIA_FRAME_SIZES` via `widget_media_size`.
  */
 export const WIDGET_SIZES: Record<WidgetKind, WidgetSize> = {
   media: { width: 360, height: 236 },
@@ -83,6 +91,15 @@ export const WIDGET_SIZES: Record<WidgetKind, WidgetSize> = {
   date: { width: 280, height: 320 },
   frame: { width: 320, height: 220 },
 };
+
+/** Effective logical (CSS) size of one placed widget instance. */
+export function resolveWidgetSize(widget: Pick<DesktopWidget, 'kind' | 'appearance'>): WidgetSize {
+  if (widget.kind === 'frame' && widget.appearance?.widget_media_size) {
+    const preset = MEDIA_FRAME_SIZE_MAP[widget.appearance.widget_media_size];
+    if (preset) return preset;
+  }
+  return WIDGET_SIZES[widget.kind];
+}
 
 /**
  * Physical pixels per logical (CSS) pixel on the display the widget lives on.
