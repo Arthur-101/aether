@@ -243,10 +243,13 @@ fn run_apply(
         if changed && main_hwnd != 0 {
             if let Some(target_y) = target_y {
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(120));
-                    let _ = follow_app.run_on_main_thread(move || {
-                        crate::overlay::reassert_top(main_hwnd, target_y);
-                    });
+                    for delay in [80u64, 220, 450] {
+                        std::thread::sleep(std::time::Duration::from_millis(delay));
+                        let app_handle = follow_app.clone();
+                        let _ = app_handle.run_on_main_thread(move || {
+                            crate::overlay::reassert_top(main_hwnd, target_y);
+                        });
+                    }
                 });
             }
         }

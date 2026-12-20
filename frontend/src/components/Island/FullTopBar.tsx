@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { AppWindow, Download, Hourglass, Timer } from 'lucide-react';
 import type {
   ActiveWindowInfo,
@@ -212,41 +214,74 @@ export const FullTopBar: React.FC<FullTopBarProps> = ({
   const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
   const pollRef = useRef<() => void>(() => undefined);
 
-  // Poll only while the indicator is switched on; keep the last window so a
-  // transient null response never flashes the strip blank.
+  // In Tauri, subscribe to the native WinEvent hook (zero 1 Hz HTTP polling).
+  // Plain browser previews keep the lightweight backend HTTP poll fallback.
   useEffect(() => {
     if (!showActiveWindow) return;
     let cancelled = false;
-    const poll = async () => {
-      try {
-        const response = await fetch(ACTIVE_WINDOW_URL);
-        if (!response.ok) return;
-        const data = (await response.json()) as {
-          window?: OpenWindowInfo | null;
-          windows?: OpenWindowInfo[];
-        };
-        if (cancelled) return;
-        if (data.window) setActiveWindow(data.window);
-        if (Array.isArray(data.windows)) setWindows(data.windows);
-      } catch {
-        // The backend may still be starting; the next poll retries quietly.
-      }
-    };
-    pollRef.current = () => void poll();
-    void poll();
-    const timer = window.setInterval(() => void poll(), ACTIVE_WINDOW_POLL_MS);
+    let unlisten: (() => void) | null = null;
+    let timer: number | null = null;
+
+    if (isTauri()) {
+      const refresh = async () => {
+        try {
+          const list = await invoke<OpenWindowInfo[]>('list_open_windows');
+          if (cancelled || !Array.isArray(list)) return;
+          setWindows(list);
+          const active = list.find((w) => w.is_active) ?? null;
+          if (active) setActiveWindow(active);
+        } catch {
+          // Ignore transient IPC errors while the window is initializing.
+        }
+      };
+      pollRef.current = () => void refresh();
+      void refresh();
+      void listen('aether:open-windows-changed', () => {
+        if (!cancelled) void refresh();
+      })
+        .then((fn) => {
+          if (cancelled) fn();
+          else unlisten = fn;
+        })
+        .catch(() => undefined);
+    } else {
+      const poll = async () => {
+        try {
+          const response = await fetch(ACTIVE_WINDOW_URL);
+          if (!response.ok) return;
+          const data = (await response.json()) as {
+            window?: OpenWindowInfo | null;
+            windows?: OpenWindowInfo[];
+          };
+          if (cancelled) return;
+          if (data.window) setActiveWindow(data.window);
+          if (Array.isArray(data.windows)) setWindows(data.windows);
+        } catch {
+          // The backend may still be starting; the next poll retries quietly.
+        }
+      };
+      pollRef.current = () => void poll();
+      void poll();
+      timer = window.setInterval(() => void poll(), ACTIVE_WINDOW_POLL_MS);
+    }
+
     return () => {
       cancelled = true;
       pollRef.current = () => undefined;
-      window.clearInterval(timer);
+      if (unlisten) unlisten();
+      if (timer !== null) window.clearInterval(timer);
     };
   }, [showActiveWindow]);
 
   const focusWindow = (event: React.MouseEvent, win: OpenWindowInfo) => {
     event.stopPropagation();
-    void fetch(`http://127.0.0.1:8765/api/system/windows/${win.hwnd}/focus`, {
-      method: 'POST',
-    }).catch(() => undefined);
+    if (isTauri()) {
+      void invoke('focus_open_window', { hwnd: win.hwnd }).catch(() => undefined);
+    } else {
+      void fetch(`http://127.0.0.1:8765/api/system/windows/${win.hwnd}/focus`, {
+        method: 'POST',
+      }).catch(() => undefined);
+    }
     window.setTimeout(() => pollRef.current(), 150);
   };
 

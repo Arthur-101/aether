@@ -438,6 +438,13 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
 
   useEffect(() => {
     if (!isTauri()) return;
+    void invoke('set_webview_memory_level', { low: !isExpanded }).catch(
+      () => undefined
+    );
+  }, [isExpanded]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
     return () => {
       void invoke('set_appbar_reserved', { height: 0 }).catch(() => undefined);
     };

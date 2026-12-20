@@ -9,7 +9,9 @@ mod external_window;
 mod overlay;
 mod settings_window;
 mod tray;
+mod webview_memory;
 mod widgets;
+mod windows_bar;
 
 /// Rotating overlay logs live beside the daemon's, under `%LOCALAPPDATA%\Aether\Logs`.
 /// A windowed release build discards stderr, so this is the only place quit-time and
@@ -76,8 +78,11 @@ pub fn run() {
       tray::set_tray_visible,
       settings_window::open_settings_window,
       settings_window::close_settings_window,
+      webview_memory::set_webview_memory_level,
       widgets::sync_widgets,
-      widgets::ensure_on_top
+      widgets::ensure_on_top,
+      windows_bar::list_open_windows,
+      windows_bar::focus_open_window
     ])
     .setup(|app| {
       app.manage(backend::BackendProcess::new());
@@ -119,6 +124,11 @@ pub fn run() {
       // at the widgets' rounded corners; repaint them whenever the foreground
       // window changes.
       widgets::install_repaint_hook();
+      windows_bar::install_hook(app.handle());
+
+      if let Some(window) = app.get_webview_window("main") {
+        webview_memory::apply_to_window(&window, true);
+      }
 
       // A missing tray must not stop the overlay from starting; the General
       // settings toggle can rebuild it later in the session.
