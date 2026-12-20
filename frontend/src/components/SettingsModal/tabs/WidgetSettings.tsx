@@ -19,9 +19,15 @@ import {
   type WidgetKind,
 } from '../../../widgets/types';
 import {
+  MEDIA_FRAME_MAX_HEIGHT,
+  MEDIA_FRAME_MAX_WIDTH,
+  MEDIA_FRAME_MIN_SIZE,
   MEDIA_FRAME_SHAPES,
   MEDIA_FRAME_SIZES,
+  MEDIA_FRAME_SIZE_MAP,
   MEDIA_FRAME_SVG_PATHS,
+  clampFrameHeight,
+  clampFrameWidth,
   type MediaFrameShape,
 } from '../../../widgets/mediaFrameShapes';
 import {
@@ -549,6 +555,32 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
   const frameSize = selected?.appearance?.widget_media_size ?? 'landscape';
   const frameShape = selected?.appearance?.widget_media_shape ?? 'rounded';
   const frameMediaName = selected?.appearance?.widget_media_name ?? '';
+  const activeFrameDims =
+    frameSize === 'custom'
+      ? {
+          width: clampFrameWidth(selected?.appearance?.widget_media_width, 320),
+          height: clampFrameHeight(selected?.appearance?.widget_media_height, 220),
+        }
+      : MEDIA_FRAME_SIZE_MAP[frameSize];
+  const [customW, setCustomW] = useState(String(activeFrameDims.width));
+  const [customH, setCustomH] = useState(String(activeFrameDims.height));
+
+  useEffect(() => {
+    setCustomW(String(activeFrameDims.width));
+    setCustomH(String(activeFrameDims.height));
+  }, [selected?.id, activeFrameDims.width, activeFrameDims.height]);
+
+  const applyCustomSize = () => {
+    const width = clampFrameWidth(customW, activeFrameDims.width);
+    const height = clampFrameHeight(customH, activeFrameDims.height);
+    setCustomW(String(width));
+    setCustomH(String(height));
+    update({
+      widget_media_size: 'custom',
+      widget_media_width: width,
+      widget_media_height: height,
+    });
+  };
   const themeTitle =
     selected?.kind === 'date'
       ? 'Calendar theme'
@@ -746,13 +778,10 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
               <div className="mb-1.5 flex items-center justify-between">
                 <span className={settingsLabelClass}>Dimensions</span>
                 <span className="font-mono text-[9px] text-[var(--aether-text-3)]">
-                  {(() => {
-                    const current = MEDIA_FRAME_SIZES.find((s) => s.id === frameSize);
-                    return current ? `${current.width} × ${current.height}` : '';
-                  })()}
+                  {activeFrameDims.width} × {activeFrameDims.height}
                 </span>
               </div>
-              <div className="grid grid-cols-5 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {MEDIA_FRAME_SIZES.map((option) => {
                   const active = frameSize === option.id;
                   const maxDim = Math.max(option.width, option.height);
@@ -790,7 +819,88 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  aria-pressed={frameSize === 'custom'}
+                  onClick={() =>
+                    update({
+                      widget_media_size: 'custom',
+                      widget_media_width: activeFrameDims.width,
+                      widget_media_height: activeFrameDims.height,
+                    })
+                  }
+                  className={`flex flex-col items-center gap-1 rounded-lg border px-1.5 py-2 text-center transition ${
+                    frameSize === 'custom'
+                      ? 'border-[var(--aether-accent)] bg-[var(--aether-fill-2)] text-[var(--aether-text-1)]'
+                      : 'border-[var(--aether-line)] bg-black/15 text-[var(--aether-text-2)] hover:border-[var(--aether-line-strong)] hover:text-[var(--aether-text-1)]'
+                  }`}
+                >
+                  <span className="grid h-5 w-5 place-items-center">
+                    <span
+                      aria-hidden
+                      className={`h-4 w-4 rounded-[3px] border border-dashed ${
+                        frameSize === 'custom'
+                          ? 'border-[var(--aether-accent)] bg-[var(--aether-accent)]/20'
+                          : 'border-current/50 bg-current/10'
+                      }`}
+                    />
+                  </span>
+                  <span className="text-[9.5px] font-medium leading-none">
+                    Custom
+                  </span>
+                  <span className="font-mono text-[7.5px] leading-none text-[var(--aether-text-3)]">
+                    W×H px
+                  </span>
+                </button>
               </div>
+              {frameSize === 'custom' ? (
+                <div className="mt-2 flex items-end gap-2">
+                  <label className="min-w-0 flex-1">
+                    <span className="mb-1 block text-[8.5px] uppercase tracking-[0.08em] text-[var(--aether-text-3)]">
+                      Width ({MEDIA_FRAME_MIN_SIZE}–{MEDIA_FRAME_MAX_WIDTH})
+                    </span>
+                    <input
+                      type="number"
+                      min={MEDIA_FRAME_MIN_SIZE}
+                      max={MEDIA_FRAME_MAX_WIDTH}
+                      value={customW}
+                      onChange={(e) => setCustomW(e.target.value)}
+                      onBlur={applyCustomSize}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') applyCustomSize();
+                      }}
+                      className="w-full rounded-lg border border-[var(--aether-line)] bg-black/25 px-2 py-1 font-mono text-[10.5px] text-[var(--aether-text-1)] outline-none focus:border-[var(--aether-accent)]"
+                    />
+                  </label>
+                  <span className="pb-1.5 font-mono text-[10px] text-[var(--aether-text-3)]">
+                    ×
+                  </span>
+                  <label className="min-w-0 flex-1">
+                    <span className="mb-1 block text-[8.5px] uppercase tracking-[0.08em] text-[var(--aether-text-3)]">
+                      Height ({MEDIA_FRAME_MIN_SIZE}–{MEDIA_FRAME_MAX_HEIGHT})
+                    </span>
+                    <input
+                      type="number"
+                      min={MEDIA_FRAME_MIN_SIZE}
+                      max={MEDIA_FRAME_MAX_HEIGHT}
+                      value={customH}
+                      onChange={(e) => setCustomH(e.target.value)}
+                      onBlur={applyCustomSize}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') applyCustomSize();
+                      }}
+                      className="w-full rounded-lg border border-[var(--aether-line)] bg-black/25 px-2 py-1 font-mono text-[10.5px] text-[var(--aether-text-1)] outline-none focus:border-[var(--aether-accent)]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={applyCustomSize}
+                    className={settingsChipClass(true)}
+                  >
+                    Apply
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             <div className="mt-3 border-t border-[var(--aether-line-soft)] pt-2.5">

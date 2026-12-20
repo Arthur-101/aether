@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { GripVertical, Pin, PinOff, X } from 'lucide-react';
 import {
   MEDIA_FRAME_SVG_PATHS,
+  mediaFrameMaskCss,
   mediaFrameShapeStyle,
-  shapeClipPathId,
   type MediaFrameShape,
 } from '../../widgets/mediaFrameShapes';
 import { WIDGET_LABELS, type WidgetKind } from '../../widgets/types';
@@ -69,7 +69,7 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
   const [hovered, setHovered] = useState(false);
   const stop = (event: React.PointerEvent) => event.stopPropagation();
   const shapeInfo = mediaFrameShapeStyle(frameShape, radius);
-  const clipId = shapeClipPathId(frameShape);
+  const maskCss = mediaFrameMaskCss(frameShape, radius);
   const svgPath = MEDIA_FRAME_SVG_PATHS[frameShape];
   const cozy = tone === 'cozy';
   const newsprint = tone === 'newsprint';
@@ -93,8 +93,8 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
       data-aether-interactive
       data-tone={tone}
       style={{
-        borderRadius: shapeInfo.borderRadius,
-        ...(shapeInfo.clipPath ? { clipPath: shapeInfo.clipPath } : {}),
+        ...maskCss,
+        isolation: 'isolate',
         ...(shapeInfo.isClipped ? { borderColor: 'transparent', borderWidth: 0 } : {}),
         ...(clearSurface
           ? {
@@ -117,21 +117,6 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
         alwaysOnTop ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
       }`}
     >
-      {clipId && svgPath ? (
-        <svg
-          width="0"
-          height="0"
-          aria-hidden
-          className="pointer-events-none absolute"
-        >
-          <defs>
-            <clipPath id={clipId} clipPathUnits="objectBoundingBox">
-              <path d={svgPath} />
-            </clipPath>
-          </defs>
-        </svg>
-      ) : null}
-
       {shapeInfo.isClipped && svgPath && !clearSurface ? (
         <svg
           aria-hidden

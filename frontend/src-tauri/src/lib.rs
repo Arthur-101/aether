@@ -37,7 +37,7 @@ fn overlay_log_dir() -> PathBuf {
 /// every widget window so they share a single `EBWebView` environment and
 /// renderer process in both dev and release builds.
 #[cfg(windows)]
-pub const WEBVIEW2_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion --js-flags=--max-old-space-size=64 --process-per-site --disable-site-isolation-trials --renderer-process-limit=1";
+pub const WEBVIEW2_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion --process-per-site --disable-site-isolation-trials";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

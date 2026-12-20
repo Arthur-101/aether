@@ -15,6 +15,8 @@ import type {
 } from '../types/ipc';
 import {
   MEDIA_FRAME_SIZE_MAP,
+  clampFrameHeight,
+  clampFrameWidth,
   type MediaFrameShape,
   type MediaFrameSize,
 } from './mediaFrameShapes';
@@ -70,8 +72,16 @@ export interface WidgetAppearanceOverrides {
   widget_media_name?: string;
   /** `cover` fills the card, `contain` shows the whole file. */
   widget_media_fit?: 'cover' | 'contain';
-  /** Preset dimension for a media frame widget. */
+  /** Focal point X (0-100%) for `object-position` inside a media frame. */
+  widget_media_pos_x?: number;
+  /** Focal point Y (0-100%) for `object-position` inside a media frame. */
+  widget_media_pos_y?: number;
+  /** Preset dimension (or `'custom'`) for a media frame widget. */
   widget_media_size?: MediaFrameSize;
+  /** Custom width in logical (CSS) px when `widget_media_size === 'custom'`. */
+  widget_media_width?: number;
+  /** Custom height in logical (CSS) px when `widget_media_size === 'custom'`. */
+  widget_media_height?: number;
   /** Frame silhouette (Google Material-style shapes for media frames). */
   widget_media_shape?: MediaFrameShape;
 }
@@ -83,7 +93,7 @@ export interface WidgetSize {
 
 /**
  * Default fixed content sizes per widget kind. Media frames can also choose
- * from `MEDIA_FRAME_SIZES` via `widget_media_size`.
+ * from `MEDIA_FRAME_SIZES` or `'custom'` via `widget_media_size`.
  */
 export const WIDGET_SIZES: Record<WidgetKind, WidgetSize> = {
   media: { width: 360, height: 236 },
@@ -95,6 +105,12 @@ export const WIDGET_SIZES: Record<WidgetKind, WidgetSize> = {
 /** Effective logical (CSS) size of one placed widget instance. */
 export function resolveWidgetSize(widget: Pick<DesktopWidget, 'kind' | 'appearance'>): WidgetSize {
   if (widget.kind === 'frame' && widget.appearance?.widget_media_size) {
+    if (widget.appearance.widget_media_size === 'custom') {
+      return {
+        width: clampFrameWidth(widget.appearance.widget_media_width, WIDGET_SIZES.frame.width),
+        height: clampFrameHeight(widget.appearance.widget_media_height, WIDGET_SIZES.frame.height),
+      };
+    }
     const preset = MEDIA_FRAME_SIZE_MAP[widget.appearance.widget_media_size];
     if (preset) return preset;
   }

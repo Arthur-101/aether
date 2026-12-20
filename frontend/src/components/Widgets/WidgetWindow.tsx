@@ -285,6 +285,10 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
             url={self?.appearance?.widget_media_url}
             mediaType={self?.appearance?.widget_media_type}
             fit={self?.appearance?.widget_media_fit}
+            posX={self?.appearance?.widget_media_pos_x}
+            posY={self?.appearance?.widget_media_pos_y}
+            shape={frameShape}
+            radius={widgetAppearance.widget_radius}
             insetControls={frameShape !== 'rounded'}
             onUpdateAppearance={updateAppearance}
           />

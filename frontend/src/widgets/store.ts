@@ -9,6 +9,8 @@
  */
 
 import {
+  clampFrameHeight,
+  clampFrameWidth,
   isMediaFrameShape,
   isMediaFrameSize,
 } from './mediaFrameShapes';
@@ -164,8 +166,18 @@ function normalizeWidgetAppearance(
   if (raw.widget_media_fit === 'cover' || raw.widget_media_fit === 'contain') {
     out.widget_media_fit = raw.widget_media_fit;
   }
+  const posX = percent(raw.widget_media_pos_x);
+  if (posX !== undefined) out.widget_media_pos_x = posX;
+  const posY = percent(raw.widget_media_pos_y);
+  if (posY !== undefined) out.widget_media_pos_y = posY;
   if (isMediaFrameSize(raw.widget_media_size)) {
     out.widget_media_size = raw.widget_media_size;
+  }
+  if (raw.widget_media_width !== undefined) {
+    out.widget_media_width = clampFrameWidth(raw.widget_media_width);
+  }
+  if (raw.widget_media_height !== undefined) {
+    out.widget_media_height = clampFrameHeight(raw.widget_media_height);
   }
   if (isMediaFrameShape(raw.widget_media_shape)) {
     out.widget_media_shape = raw.widget_media_shape;
