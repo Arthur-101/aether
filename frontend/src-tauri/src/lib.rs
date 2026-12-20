@@ -30,34 +30,14 @@ fn overlay_log_dir() -> PathBuf {
     .join("Logs")
 }
 
+/// Shared WebView2 browser flags passed identically to `main`, `settings`, and
+/// every widget window so they share a single `EBWebView` environment and
+/// renderer process in both dev and release builds.
 #[cfg(windows)]
-fn configure_webview2_memory_flags() {
-  const DEFAULT_ARGS: &[&str] = &[
-    "--js-flags=--max-old-space-size=64",
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion",
-    "--process-per-site",
-    "--disable-site-isolation-trials",
-    "--renderer-process-limit=1",
-  ];
-  let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default();
-  let mut parts: Vec<String> = existing.split_whitespace().map(str::to_string).collect();
-  for flag in DEFAULT_ARGS {
-    let key = flag.split('=').next().unwrap_or(flag);
-    if !parts.iter().any(|item| item == flag || item.starts_with(&format!("{key}="))) {
-      parts.push((*flag).to_string());
-    }
-  }
-  // Called before Tauri spawns any WebView2 environment or worker threads.
-  unsafe {
-    std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", parts.join(" "));
-  }
-}
+pub const WEBVIEW2_ARGS: &str = "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion --js-flags=--max-old-space-size=64 --process-per-site --disable-site-isolation-trials --renderer-process-limit=1";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  #[cfg(windows)]
-  configure_webview2_memory_flags();
-
   tauri::Builder::default()
     // Must be the first plugin: a second launch should hand its argv to the
     // running overlay and exit instead of stacking another always-on-top window.

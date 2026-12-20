@@ -592,7 +592,7 @@ impl WidgetSpec {
 /// the first paint happens only after the native pass has styled the window:
 /// no flash of an activatable, topmost, wrongly-sized rectangle.
 fn create(app: &AppHandle, spec: &WidgetSpec) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app,
         spec.label(),
         WebviewUrl::App("index.html".into()),
@@ -606,8 +606,10 @@ fn create(app: &AppHandle, spec: &WidgetSpec) -> tauri::Result<()> {
     .resizable(false)
     .skip_taskbar(true)
     .focused(false)
-    .visible(false)
-    .build()?;
+    .visible(false);
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(crate::WEBVIEW2_ARGS);
+    builder.build()?;
     Ok(())
 }
 

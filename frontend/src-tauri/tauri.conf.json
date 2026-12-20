@@ -25,7 +25,8 @@
         "skipTaskbar": true,
         "shadow": false,
         "visible": false,
-        "focus": true
+        "focus": true,
+        "additionalBrowserArgs": "--autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion --js-flags=--max-old-space-size=64 --process-per-site --disable-site-isolation-trials --renderer-process-limit=1"
       }
     ],
     "security": {

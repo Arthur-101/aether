@@ -46,7 +46,7 @@ pub fn open_settings_window_sync(app: AppHandle, tab: Option<String>) -> Result<
     }
 
     let url = build_settings_url(tab.as_deref());
-    WebviewWindowBuilder::new(&app, SETTINGS_WINDOW_LABEL, WebviewUrl::App(url.into()))
+    let builder = WebviewWindowBuilder::new(&app, SETTINGS_WINDOW_LABEL, WebviewUrl::App(url.into()))
         .title("Aether Settings")
         .inner_size(1020.0, 700.0)
         .min_inner_size(760.0, 540.0)
@@ -57,7 +57,10 @@ pub fn open_settings_window_sync(app: AppHandle, tab: Option<String>) -> Result<
         .resizable(true)
         .always_on_top(false)
         .skip_taskbar(false)
-        .focused(true)
+        .focused(true);
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(crate::WEBVIEW2_ARGS);
+    builder
         .build()
         .map_err(|error| error.to_string())?;
     Ok(())
