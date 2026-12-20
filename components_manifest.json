@@ -86,6 +86,20 @@
       "min_app_version": "0.1.0",
       "recommended": false,
       "description": "Video and audio compression, probing, and format conversion. Optional: media tools fall back to a system FFmpeg when this pack is not installed."
+    },
+    {
+      "id": "yt-dlp",
+      "name": "Media · yt-dlp",
+      "kind": "media",
+      "backend": "",
+      "version": "2026.12.12",
+      "url": "https://github.com/Arthur-101/aether-packs/releases/download/yt-dlp-v2026.12.12/yt-dlp-2026.12.12.zip",
+      "sha256": "aa6fb6e8a4df71846e9a513bdfb011878106625e25fb4e66063e8d4bd39434d7",
+      "size": 23440412,
+      "installed_size": 23678171,
+      "min_app_version": "0.1.0",
+      "recommended": false,
+      "description": "Video and audio downloads from YouTube, X/Twitter, Reddit, Instagram, TikTok, Vimeo, and 1,000+ sites. Optional: direct file, image, and video links work without it."
     }
   ]
 }

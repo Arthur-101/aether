@@ -30,6 +30,7 @@ DEFAULT_DASHBOARD_TABS: List[str] = [
     "clock",
     "stats",
     "notes",
+    "shelf",
     "wallpaper",
     "power",
 ]
@@ -40,16 +41,21 @@ VALID_DASHBOARD_TABS = frozenset(DEFAULT_DASHBOARD_TABS)
 # upgrade. A customised or trimmed list is left untouched.
 LEGACY_DASHBOARD_LAYOUTS = (
     ("controls", "chat", "clock", "stats", "notes", "wallpaper", "power"),
+    ("controls", "chat", "calc", "clock", "stats", "notes", "wallpaper", "power"),
 )
 
 DEFAULT_BRAND_NAME = "Aether"
 MAX_BRAND_NAME_LENGTH = 24
+
+DROP_TARGETS = ("shelf", "chat")
 
 DEFAULT_GENERAL: Dict[str, Any] = {
     "start_on_startup": False,
     "show_tray_icon": True,
     # Target for the universal input bar's shorthand conversions (`$1`).
     "default_currency": "USD",
+    # Where files dropped on the pill go: the Shelf tray or Quick Chat.
+    "drop_target": "shelf",
 }
 
 DEFAULT_CLOCK: Dict[str, Any] = {
@@ -81,6 +87,7 @@ DEFAULT_FILESYSTEM: Dict[str, Any] = {
 
 DEFAULT_APPEARANCE: Dict[str, Any] = {
     "dashboard_tabs": list(DEFAULT_DASHBOARD_TABS),
+    "dashboard_tab_labels": "icon_and_label",
     "theme_mode": "system",
     "glow_style": "soft",
     "glow_color": "source",
@@ -109,13 +116,26 @@ DEFAULT_APPEARANCE: Dict[str, Any] = {
     "pill_show_gpu": False,
     "pill_show_ram": False,
     "time_format": "12h",
+    "drop_anim_speed": 1.0,
+    "bar_style": "notch",
+    "bar_placement": "attached",
+    "full_bar_show_active_window": True,
+    "full_bar_active_window_mode": "icon_and_name",
+    "full_bar_stack_taskbar": True,
+    "full_bar_height": 38,
 }
 
 _THEME_MODES = ("system", "light", "dark")
 _GLOW_STYLES = ("off", "soft", "glass", "neon", "pulse")
 _GLOW_COLORS = ("source", "theme")
 _TIME_FORMATS = ("12h", "24h")
+_TAB_LABEL_MODES = ("icon_and_label", "icon_only")
 _WIDGET_THEMES = ("default", "cozy", "newsprint", "aura", "blueprint")
+_BAR_STYLES = ("notch", "full_bar")
+_BAR_PLACEMENTS = ("attached", "floating")
+_ACTIVE_WINDOW_MODES = ("icon_and_name", "icon_only")
+FULL_BAR_MIN_HEIGHT = 30
+FULL_BAR_MAX_HEIGHT = 52
 
 DEFAULT_TASKBAR_APPS: Dict[str, Any] = {
     "mode": "mirror",
@@ -274,6 +294,24 @@ def _as_bool(value: Any, fallback: bool) -> bool:
     return value if isinstance(value, bool) else fallback
 
 
+def _clamp_int(value: Any, fallback: int, low: int, high: int) -> int:
+    """Rounds and clamps an integer setting to the range the UI offers."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return int(round(max(float(low), min(float(high), number))))
+
+
+def _clamp_drop_speed(value: Any, fallback: float) -> float:
+    """Drop animation playback rate, 0.5x to 2.0x in tenths."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    return round(max(0.5, min(2.0, number)), 1)
+
+
 def _currency_code(value: Any, fallback: str) -> str:
     """Keeps a three-letter ISO code; the provider table uses upper case."""
     if not isinstance(value, str):
@@ -331,8 +369,17 @@ def normalize_appearance(value: Any) -> Dict[str, Any]:
     glow_color = str(raw.get("glow_color") or "").strip().lower()
     time_format = str(raw.get("time_format") or "").strip().lower()
     widget_theme = str(raw.get("widget_theme") or "").strip().lower()
+    tab_labels = str(raw.get("dashboard_tab_labels") or "").strip().lower()
+    bar_style = str(raw.get("bar_style") or "").strip().lower()
+    bar_placement = str(raw.get("bar_placement") or "").strip().lower()
+    active_window_mode = str(raw.get("full_bar_active_window_mode") or "").strip().lower()
     return {
         "dashboard_tabs": normalize_dashboard_tabs(raw.get("dashboard_tabs")),
+        "dashboard_tab_labels": (
+            tab_labels
+            if tab_labels in _TAB_LABEL_MODES
+            else DEFAULT_APPEARANCE["dashboard_tab_labels"]
+        ),
         "theme_mode": (
             theme_mode if theme_mode in _THEME_MODES else DEFAULT_APPEARANCE["theme_mode"]
         ),
@@ -429,6 +476,36 @@ def normalize_appearance(value: Any) -> Dict[str, Any]:
         ),
         "time_format": (
             time_format if time_format in _TIME_FORMATS else DEFAULT_APPEARANCE["time_format"]
+        ),
+        "drop_anim_speed": _clamp_drop_speed(
+            raw.get("drop_anim_speed"), DEFAULT_APPEARANCE["drop_anim_speed"]
+        ),
+        "bar_style": (
+            bar_style if bar_style in _BAR_STYLES else DEFAULT_APPEARANCE["bar_style"]
+        ),
+        "bar_placement": (
+            bar_placement
+            if bar_placement in _BAR_PLACEMENTS
+            else DEFAULT_APPEARANCE["bar_placement"]
+        ),
+        "full_bar_show_active_window": _as_bool(
+            raw.get("full_bar_show_active_window"),
+            DEFAULT_APPEARANCE["full_bar_show_active_window"],
+        ),
+        "full_bar_active_window_mode": (
+            active_window_mode
+            if active_window_mode in _ACTIVE_WINDOW_MODES
+            else DEFAULT_APPEARANCE["full_bar_active_window_mode"]
+        ),
+        "full_bar_stack_taskbar": _as_bool(
+            raw.get("full_bar_stack_taskbar"),
+            DEFAULT_APPEARANCE["full_bar_stack_taskbar"],
+        ),
+        "full_bar_height": _clamp_int(
+            raw.get("full_bar_height"),
+            DEFAULT_APPEARANCE["full_bar_height"],
+            FULL_BAR_MIN_HEIGHT,
+            FULL_BAR_MAX_HEIGHT,
         ),
     }
 
@@ -630,6 +707,11 @@ def normalize_general(value: Any) -> Dict[str, Any]:
         ),
         "default_currency": _currency_code(
             raw.get("default_currency"), DEFAULT_GENERAL["default_currency"]
+        ),
+        "drop_target": (
+            raw.get("drop_target")
+            if raw.get("drop_target") in DROP_TARGETS
+            else DEFAULT_GENERAL["drop_target"]
         ),
     }
 

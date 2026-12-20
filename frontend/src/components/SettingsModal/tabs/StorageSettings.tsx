@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Boxes,
+  Download,
   ExternalLink,
   FileText,
   FolderOpen,
@@ -65,6 +66,22 @@ export const StorageSettings: React.FC<StorageSettingsProps> = ({
 
   // A picked folder that awaits the move-or-switch choice.
   const [pendingDir, setPendingDir] = useState<string | null>(null);
+  const [defaultDownloadsDirectory, setDefaultDownloadsDirectory] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('http://127.0.0.1:8765/api/downloads/info')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && typeof data?.default_directory === 'string') {
+          setDefaultDownloadsDirectory(data.default_directory);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // The backend persists the pack folder itself (it has to move files), so keep
   // the draft in step: otherwise a later Save would rewrite it back to the old
@@ -91,6 +108,11 @@ export const StorageSettings: React.FC<StorageSettingsProps> = ({
   const chooseNotesFolder = async () => {
     const folder = await pickNativePath('directory', 'all', placementBesideSettings());
     if (folder) onChange({ ...storage, notes_directory: folder });
+  };
+
+  const chooseDownloadsFolder = async () => {
+    const folder = await pickNativePath('directory', 'all', placementBesideSettings());
+    if (folder) onChange({ ...storage, downloads_directory: folder });
   };
 
   const requestComponentsDir = (folder: string) => {
@@ -260,6 +282,60 @@ export const StorageSettings: React.FC<StorageSettingsProps> = ({
           Used for new notes. Every note can switch its own theme from the palette button;
           App accent follows the button colour chosen in Appearance.
         </p>
+      </SettingsGroup>
+
+      <SettingsGroup
+        icon={<Download size={13} />}
+        title="Downloads folder"
+        hint="Links downloaded from the Shelf or input bar are saved here. Blank uses the default Windows Downloads folder."
+        action={
+          storage.downloads_directory ? (
+            <SettingsResetButton
+              onClick={() => onChange({ ...storage, downloads_directory: '' })}
+              label="Default"
+              title="Reset to the default Windows Downloads folder"
+              ariaLabel="Reset downloads folder to default"
+            />
+          ) : undefined
+        }
+      >
+        <div className="flex flex-col gap-1">
+          <span className={settingsLabelClass}>Destination folder</span>
+          <div className="flex gap-1.5">
+            <input
+              readOnly
+              value={storage.downloads_directory || ''}
+              placeholder={`Default: ${
+                defaultDownloadsDirectory || 'Windows Downloads folder'
+              }`}
+              aria-label="Downloads folder"
+              className={`${settingsMonoInputClass} min-w-0 flex-1`}
+            />
+            <button
+              type="button"
+              onClick={chooseDownloadsFolder}
+              className={settingsSecondaryButtonClass}
+            >
+              <FolderOpen size={12} />
+              Browse
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void openExternalTarget(
+                  storage.downloads_directory || defaultDownloadsDirectory,
+                  placementBesideSettings()
+                )
+              }
+              disabled={!storage.downloads_directory && !defaultDownloadsDirectory}
+              title="Open downloads folder in Explorer"
+              aria-label="Open downloads folder in Explorer"
+              className={`${settingsSecondaryButtonClass} w-8 px-0`}
+            >
+              <ExternalLink size={12} />
+            </button>
+          </div>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup

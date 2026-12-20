@@ -8,12 +8,14 @@ import {
   Loader2,
   Monitor,
   RefreshCw,
+  SlidersHorizontal,
+  Square,
   Trash2,
 } from 'lucide-react';
 import type { WallpaperItem, WallpaperState } from '../../types/ipc';
 import { pickNativePath } from '../../lib/system';
 
-type WallpaperFilter = 'recent' | 'folder';
+type WallpaperFilter = 'recent' | 'folder' | 'wallper';
 
 interface WallpaperTabProps {
   state: WallpaperState | null;
@@ -21,12 +23,21 @@ interface WallpaperTabProps {
   onApply: (path: string) => void;
   onSetFolder: (folder: string) => void;
   onClearRecent: () => void;
+  onStopWallper?: () => void;
+  onOpenWallperUi?: (selectId?: string) => void;
 }
 
 function folderLabel(path: string): string {
   if (!path) return 'No folder selected';
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts.length > 1 ? `${parts[parts.length - 2]}\\${parts[parts.length - 1]}` : path;
+}
+
+function wallperTypeLabel(type: string): string {
+  if (type === 'native-scene') return '3D';
+  if (type === 'web') return 'Web';
+  if (type === 'native-shader') return 'Shader';
+  return type;
 }
 
 /**
@@ -50,6 +61,8 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
   onApply,
   onSetFolder,
   onClearRecent,
+  onStopWallper,
+  onOpenWallperUi,
 }) => {
   const [filter, setFilter] = useState<WallpaperFilter>('recent');
   const [selectedPath, setSelectedPath] = useState('');
@@ -59,10 +72,11 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const items = useMemo<WallpaperItem[]>(
-    () => (filter === 'recent' ? state?.recent ?? [] : state?.folder ?? []),
-    [filter, state]
-  );
+  const items = useMemo<WallpaperItem[]>(() => {
+    if (filter === 'recent') return state?.recent ?? [];
+    if (filter === 'folder') return state?.folder ?? [];
+    return state?.wallper ?? [];
+  }, [filter, state]);
   const currentItem = items.find((item) => item.is_current) ?? null;
 
   const selectedIndex = useMemo(() => {
@@ -258,10 +272,15 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
           </div>
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 p-2.5">
-          <p className="truncate text-[10px] font-medium text-white drop-shadow">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-1.5 p-2.5">
+          <p className="min-w-0 truncate text-[10px] font-medium text-white drop-shadow">
             {item.name || 'Wallpaper'}
           </p>
+          {item.source === 'wallper' && item.wallpaper_type ? (
+            <span className="shrink-0 rounded-full bg-black/55 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-white backdrop-blur">
+              {wallperTypeLabel(item.wallpaper_type)}
+            </span>
+          ) : null}
         </div>
         {item.is_current ? (
           <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[8px] font-semibold uppercase tracking-wider text-white backdrop-blur">
@@ -278,7 +297,15 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
   };
 
   const count = items.length;
-  const countLabel = count === 1 ? '1 picture' : `${count} pictures`;
+  const countLabel =
+    filter === 'wallper'
+      ? count === 1
+        ? '1 scene'
+        : `${count} scenes`
+      : count === 1
+        ? '1 picture'
+        : `${count} pictures`;
+  const wallperLive = Boolean(state?.wallper_running && state?.wallper_active_id);
 
   return (
     <div className="flex flex-col gap-3">
@@ -308,6 +335,18 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
           >
             My folder
           </button>
+          <button
+            type="button"
+            onClick={() => switchFilter('wallper')}
+            className={`rounded-full px-3 py-1 text-[10px] font-medium transition ${
+              filter === 'wallper'
+                ? 'accent-fill'
+                : 'bg-[var(--aether-fill)] text-[var(--aether-text-2)] hover:text-[var(--aether-text-1)]'
+            }`}
+            aria-pressed={filter === 'wallper'}
+          >
+            Wallper
+          </button>
           <span className="ml-1 text-[10px] text-[var(--aether-text-3)]">{countLabel}</span>
         </div>
 
@@ -327,16 +366,18 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
               {confirmClear ? 'Confirm' : 'Clear'}
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={chooseFolder}
-            disabled={picking}
-            title="Choose a wallpaper folder"
-            aria-label="Choose a wallpaper folder"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--aether-line)] bg-[var(--aether-fill)] text-[var(--aether-text-2)] transition hover:bg-[var(--aether-fill-2)] disabled:opacity-60"
-          >
-            {picking ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />}
-          </button>
+          {filter !== 'wallper' ? (
+            <button
+              type="button"
+              onClick={chooseFolder}
+              disabled={picking}
+              title="Choose a wallpaper folder"
+              aria-label="Choose a wallpaper folder"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--aether-line)] bg-[var(--aether-fill)] text-[var(--aether-text-2)] transition hover:bg-[var(--aether-fill-2)] disabled:opacity-60"
+            >
+              {picking ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -358,12 +399,22 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
               <ImageIcon size={19} />
             </span>
             <p className="text-[11px] font-medium text-[var(--aether-text-2)]">
-              {filter === 'recent' ? 'No recent wallpapers yet' : 'No images in this folder'}
+              {filter === 'wallper'
+                ? state?.wallper_installed
+                  ? 'No Wallper scenes found'
+                  : 'Wallper not installed'
+                : filter === 'recent'
+                  ? 'No recent wallpapers yet'
+                  : 'No images in this folder'}
             </p>
             <p className="max-w-[360px] text-[9.5px] leading-relaxed text-[var(--aether-text-3)]">
-              {filter === 'recent'
-                ? 'Apply a wallpaper once and it will appear here. You can also browse a folder of your own.'
-                : 'Choose a folder containing JPG, PNG, WEBP, BMP, or GIF wallpapers.'}
+              {filter === 'wallper'
+                ? state?.wallper_installed
+                  ? 'Add interactive scenes inside Wallper or click Refresh.'
+                  : 'Launch Wallper once so Aether can discover your interactive scenes.'
+                : filter === 'recent'
+                  ? 'Apply a wallpaper once and it will appear here. You can also browse a folder of your own.'
+                  : 'Choose a folder containing JPG, PNG, WEBP, BMP, or GIF wallpapers.'}
             </p>
           </div>
         )}
@@ -430,14 +481,45 @@ export const WallpaperTab: React.FC<WallpaperTabProps> = ({
           <p className="mt-0.5 truncate text-[9.5px] text-[var(--aether-text-3)]">
             {filter === 'folder'
               ? folderLabel(state?.folder_path || '')
-              : notice ||
-                (selected?.is_current
-                  ? 'This is your current desktop'
-                  : 'Preview a recent wallpaper')}
+              : filter === 'wallper'
+                ? notice ||
+                  (selected?.wallpaper_type
+                    ? `${wallperTypeLabel(selected.wallpaper_type)} scene`
+                    : selected?.is_current
+                      ? 'This is your current desktop'
+                      : 'Preview an interactive scene')
+                : notice ||
+                  (selected?.is_current
+                    ? 'This is your current desktop'
+                    : 'Preview a recent wallpaper')}
           </p>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {wallperLive ? (
+            <button
+              type="button"
+              onClick={onStopWallper}
+              title="Stop live wallpaper"
+              aria-label="Stop live wallpaper"
+              className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--aether-line)] bg-[var(--aether-fill)] text-[var(--aether-text-2)] transition hover:bg-[var(--aether-fill-2)]"
+            >
+              <Square size={12} />
+            </button>
+          ) : null}
+          {filter === 'wallper' && selected ? (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenWallperUi?.(selected.id || selected.path.replace(/^wallper:/, ''))
+              }
+              title="Customize in Wallper"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--aether-line)] bg-[var(--aether-fill)] px-2.5 text-[10px] font-medium text-[var(--aether-text-2)] transition hover:bg-[var(--aether-fill-2)]"
+            >
+              <SlidersHorizontal size={12} />
+              Customize
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onRefresh}

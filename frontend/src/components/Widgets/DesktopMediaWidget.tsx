@@ -78,7 +78,7 @@ const DefaultMediaCard: React.FC<
       session.album?.trim() ||
       session.source_label?.trim() ||
       'Unknown artist'
-    : 'Play Spotify or browser audio';
+    : null;
   const duration = session?.duration_seconds ?? 0;
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
   const canToggle = Boolean(
@@ -90,10 +90,7 @@ const DefaultMediaCard: React.FC<
 
   return (
     <div className="flex h-full w-full flex-col justify-between px-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[8.5px] font-semibold uppercase tracking-[0.18em] text-[var(--aether-text-3)]">
-          Media session
-        </span>
+      <div className="flex items-center justify-end gap-2">
         <span className="flex min-w-0 max-w-[150px] items-center gap-1.5 rounded-full border border-[var(--aether-line)] bg-[var(--aether-fill)] px-2 py-1 text-[8.5px] font-semibold text-[var(--aether-text-2)]">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--aether-accent)]" />
           <span className="truncate">{outputLabel(audioDevices)}</span>
@@ -113,9 +110,11 @@ const DefaultMediaCard: React.FC<
           >
             {title}
           </div>
-          <div className="mt-1 truncate text-[11px] text-[var(--aether-text-3)]">
-            {subtitle}
-          </div>
+          {subtitle ? (
+            <div className="mt-1 truncate text-[11px] text-[var(--aether-text-3)]">
+              {subtitle}
+            </div>
+          ) : null}
         </div>
         <div
           aria-hidden

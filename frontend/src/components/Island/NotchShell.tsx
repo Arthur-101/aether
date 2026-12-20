@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion';
 import type {
   AppearanceConfig,
+  DownloadJob,
   MediaJob,
   MediaSnapshot,
   SystemStats,
@@ -11,6 +12,7 @@ import type { AutoHidePillMetrics } from '../../hooks/useAutoHidePill';
 import { appearanceCssVars } from './appearance';
 import { useTimeFormat } from '../../hooks/useTimeFormat';
 import { formatClockTime } from './timeFormat';
+import { FullTopBar } from './FullTopBar';
 import { NotchHeader } from './NotchHeader';
 import { NotchIdle } from './NotchIdle';
 import { NotchPeek } from './NotchPeek';
@@ -32,6 +34,9 @@ import {
   TABS_HEIGHT,
 } from './tabSizes';
 
+const FLOATING_TOP_GAP = 6;
+const FULL_BAR_FLOATING_MARGIN_X = 10;
+
 interface NotchShellProps {
   isExpanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
@@ -44,6 +49,8 @@ interface NotchShellProps {
   systemStats: SystemStats | null;
   /** Running or queued media job, shown in place of the pill contents. */
   mediaJob: MediaJob | null;
+  /** Active link download, shown in place of the pill contents. */
+  downloadJob?: DownloadJob | null;
   clockTools: ClockTools;
   onLaunchApp: (app: TaskbarPinnedApp) => void;
   onManageApps: () => void;
@@ -76,6 +83,7 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   media,
   systemStats,
   mediaJob,
+  downloadJob,
   clockTools,
   onLaunchApp,
   onManageApps,
@@ -105,10 +113,14 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   const leaveTimer = useRef<number | null>(null);
   const mediaActive = Boolean(media?.is_playing);
   const spotify = Boolean(media?.is_spotify);
+  const isFullBar = appearance.bar_style === 'full_bar';
+  const isFloating = appearance.bar_placement === 'floating';
+  // Full bar is a single unified strip: no hover peek in that mode.
+  const effectivePeekEnabled = peekEnabled && !isFullBar;
   // Expanding must win immediately, even before the auto-hide controller's
   // suspension effect runs, so the island can never animate above the screen.
   const isTucked = tucked && !isExpanded;
-  const showPeek = peek && !isTucked;
+  const showPeek = effectivePeekEnabled && peek && !isTucked;
   const clearTimers = useCallback(() => {
     if (enterTimer.current !== null) {
       window.clearTimeout(enterTimer.current);
@@ -144,11 +156,11 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   }, [clearTimers, isExpanded]);
 
   useEffect(() => {
-    if (peekEnabled) return;
+    if (effectivePeekEnabled) return;
     pendingPeekFocus.current = false;
     clearTimers();
     setPeek(false);
-  }, [clearTimers, peekEnabled]);
+  }, [clearTimers, effectivePeekEnabled]);
 
   useEffect(() => {
     return clearTimers;
@@ -161,7 +173,7 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   }, [clearTimers, isTucked]);
 
   const handlePointerEnter = () => {
-    if (isTucked || isExpanded || !peekEnabled) return;
+    if (isTucked || isExpanded || !effectivePeekEnabled) return;
     if (focusWithinRef.current) {
       // Escape returns focus to the pill trigger. Re-entering the pill with the
       // pointer is mouse intent, so release that focus instead of locking the
@@ -291,14 +303,20 @@ export const NotchShell: React.FC<NotchShellProps> = ({
 
   const stats = pillStats(appearance, systemStats);
   const showClock = pillClockVisible(appearance);
-  const compactWidth = compactPillWidth(
-    clockTools,
-    mediaActive && appearance.pill_show_media,
-    showClock,
-    2 + formatClockTime(now, timeFormat).length * 7.4,
-    pillStatsWidth(stats),
-    Boolean(mediaJob)
-  );
+  const fullBarHeight = appearance.full_bar_height ?? 38;
+  const fullBarWidth = isFloating
+    ? Math.max(480, viewportWidth - FULL_BAR_FLOATING_MARGIN_X * 2)
+    : viewportWidth;
+  const compactWidth = isFullBar
+    ? fullBarWidth
+    : compactPillWidth(
+        clockTools,
+        mediaActive && appearance.pill_show_media,
+        showClock,
+        2 + formatClockTime(now, timeFormat).length * 7.4,
+        pillStatsWidth(stats),
+        Boolean(mediaJob) || Boolean(downloadJob)
+      );
   // The peek grows with the number of apps rather than scrolling.
   const peekLayout = useMemo(
     () => computePeekLayout(apps.length, viewportWidth),
@@ -326,24 +344,45 @@ export const NotchShell: React.FC<NotchShellProps> = ({
       viewportHeight - 16
     )
   );
+  const fullBarIdle = !isExpanded && isFullBar;
   const width = isExpanded
     ? expandedWidth
-    : showPeek
-      ? peekLayout.width
-      : compactWidth;
+    : fullBarIdle
+      ? fullBarWidth
+      : showPeek
+        ? peekLayout.width
+        : compactWidth;
   const height = isExpanded
     ? expandedHeight
-    : showPeek
-      ? 48
-      : 36;
+    : fullBarIdle
+      ? fullBarHeight
+      : showPeek
+        ? 48
+        : 36;
+  const shellY = isTucked
+    ? -(height + FLOATING_TOP_GAP + 4)
+    : isFloating
+      ? FLOATING_TOP_GAP
+      : 0;
+  const shellRadius = isExpanded
+    ? isFloating
+      ? '20px'
+      : '0px 0px 20px 20px'
+    : isFullBar
+      ? isFloating
+        ? '14px'
+        : '0px'
+      : isFloating
+        ? '18px'
+        : '0px 0px 20px 20px';
 
   useEffect(() => {
     onMetricsChange({
       compactWidth,
       activeWidth: width,
-      activeHeight: height,
+      activeHeight: height + (isFloating ? FLOATING_TOP_GAP : 0),
     });
-  }, [compactWidth, height, onMetricsChange, width]);
+  }, [compactWidth, height, isFloating, onMetricsChange, width]);
 
   return (
     <motion.div
@@ -354,8 +393,8 @@ export const NotchShell: React.FC<NotchShellProps> = ({
       animate={{
         width,
         height,
-        y: isTucked ? -(height + 2) : 0,
-        borderRadius: '0px 0px 20px 20px',
+        y: shellY,
+        borderRadius: shellRadius,
       }}
       transition={
         reduceMotion
@@ -375,7 +414,7 @@ export const NotchShell: React.FC<NotchShellProps> = ({
 
         if (
           !isExpanded &&
-          peekEnabled &&
+          effectivePeekEnabled &&
           event.key === 'ArrowUp' &&
           target?.closest('[data-aether-island-trigger]')
         ) {
@@ -463,13 +502,28 @@ export const NotchShell: React.FC<NotchShellProps> = ({
         </motion.div>
       ) : (
         <motion.div
-          key={showPeek ? 'peek' : 'idle'}
+          key={isFullBar ? 'full-bar' : showPeek ? 'peek' : 'idle'}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.14 }}
           className="h-full w-full"
         >
-          {showPeek ? (
+          {isFullBar ? (
+            <FullTopBar
+              appearance={appearance}
+              apps={apps}
+              now={now}
+              mediaActive={mediaActive && appearance.pill_show_media}
+              spotify={spotify}
+              stats={stats}
+              showClock={showClock}
+              clockTools={clockTools}
+              job={mediaJob}
+              downloadJob={downloadJob}
+              onOpen={open}
+              onLaunchApp={onLaunchApp}
+            />
+          ) : showPeek ? (
             <NotchPeek
               now={now}
               layout={peekLayout}
@@ -489,6 +543,7 @@ export const NotchShell: React.FC<NotchShellProps> = ({
               showClock={showClock}
               clockTools={clockTools}
               job={mediaJob}
+              downloadJob={downloadJob}
               onOpen={open}
             />
           )}

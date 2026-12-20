@@ -1,5 +1,10 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import type { DashboardTabId, SpeedTestResult, SystemStats } from '../../types/ipc';
+import type {
+  AppearanceConfig,
+  DashboardTabId,
+  SpeedTestResult,
+  SystemStats,
+} from '../../types/ipc';
 import type { NotesApi } from '../../types/notes';
 import { ClockTasksTab } from './ClockTasksTab';
 import { DashboardTabs } from './DashboardTabs';
@@ -12,6 +17,7 @@ import { WallpaperTab } from './WallpaperTab';
 interface IslandBodyProps {
   tabs: DashboardTabId[];
   activeTab: DashboardTabId;
+  tabLabels?: AppearanceConfig['dashboard_tab_labels'];
   onSelectTab: (tab: DashboardTabId) => void;
   systemStats: SystemStats | null;
   speedTest: SpeedTestResult | null;
@@ -39,6 +45,7 @@ interface IslandBodyProps {
 export const IslandBody: React.FC<IslandBodyProps> = ({
   tabs,
   activeTab,
+  tabLabels,
   onSelectTab,
   systemStats,
   speedTest,
@@ -86,7 +93,12 @@ export const IslandBody: React.FC<IslandBodyProps> = ({
   return (
     <>
       <div ref={tabsRef} className="shrink-0">
-        <DashboardTabs tabs={tabs} activeTab={activeTab} onSelect={onSelectTab} />
+        <DashboardTabs
+          tabs={tabs}
+          activeTab={activeTab}
+          tabLabels={tabLabels}
+          onSelect={onSelectTab}
+        />
       </div>
       <div
         role="tabpanel"

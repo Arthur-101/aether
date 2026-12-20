@@ -1,6 +1,9 @@
 import type { CSSProperties } from 'react';
 import type {
+  ActiveWindowMode,
   AppearanceConfig,
+  BarPlacement,
+  BarStyle,
   ClockConfig,
   DashboardTabId,
   GlowColor,
@@ -35,9 +38,17 @@ export const DEFAULT_APPEARANCE: AppearanceConfig = {
     'clock',
     'stats',
     'notes',
+    'shelf',
     'wallpaper',
     'power',
   ],
+  dashboard_tab_labels: 'icon_and_label',
+  bar_style: 'notch',
+  bar_placement: 'attached',
+  full_bar_show_active_window: true,
+  full_bar_active_window_mode: 'icon_and_name',
+  full_bar_stack_taskbar: true,
+  full_bar_height: 38,
   theme_mode: 'system',
   glow_style: 'soft',
   glow_color: 'source',
@@ -66,6 +77,7 @@ export const DEFAULT_APPEARANCE: AppearanceConfig = {
   pill_show_gpu: false,
   pill_show_ram: false,
   time_format: '12h',
+  drop_anim_speed: 1,
 };
 
 export interface AccentPreset {
@@ -107,6 +119,31 @@ function clampPixels(value: unknown, fallback: number, limit: number): number {
   const number = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(number)) return fallback;
   return Math.round(Math.max(0, Math.min(limit, number)));
+}
+
+function clampRange(value: unknown, fallback: number, min: number, max: number): number {
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.round(Math.max(min, Math.min(max, number)));
+}
+
+export function normalizeBarStyle(value: unknown): BarStyle {
+  return String(value ?? '').trim().toLowerCase() === 'full_bar' ? 'full_bar' : 'notch';
+}
+
+export function normalizeBarPlacement(value: unknown): BarPlacement {
+  return String(value ?? '').trim().toLowerCase() === 'floating' ? 'floating' : 'attached';
+}
+
+export function normalizeActiveWindowMode(value: unknown): ActiveWindowMode {
+  return String(value ?? '').trim().toLowerCase() === 'icon_only' ? 'icon_only' : 'icon_and_name';
+}
+
+/** Drop animation playback rate, kept to one decimal between 0.5x and 2.0x. */
+function clampDropSpeed(value: unknown, fallback: number): number {
+  const number = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.round(Math.max(0.5, Math.min(2, number)) * 10) / 10;
 }
 
 export function normalizeThemeMode(value: unknown): ThemeMode {
@@ -170,6 +207,27 @@ export function resolveAppearance(
   const raw = value ?? {};
   return {
     dashboard_tabs: normalizeDashboardTabs(raw.dashboard_tabs as string[] | undefined),
+    dashboard_tab_labels:
+      raw.dashboard_tab_labels === 'icon_only' ? 'icon_only' : 'icon_and_label',
+    bar_style: normalizeBarStyle(raw.bar_style),
+    bar_placement: normalizeBarPlacement(raw.bar_placement),
+    full_bar_show_active_window:
+      typeof raw.full_bar_show_active_window === 'boolean'
+        ? raw.full_bar_show_active_window
+        : DEFAULT_APPEARANCE.full_bar_show_active_window,
+    full_bar_active_window_mode: normalizeActiveWindowMode(
+      raw.full_bar_active_window_mode
+    ),
+    full_bar_stack_taskbar:
+      typeof raw.full_bar_stack_taskbar === 'boolean'
+        ? raw.full_bar_stack_taskbar
+        : DEFAULT_APPEARANCE.full_bar_stack_taskbar,
+    full_bar_height: clampRange(
+      raw.full_bar_height,
+      DEFAULT_APPEARANCE.full_bar_height ?? 38,
+      30,
+      52
+    ),
     theme_mode: normalizeThemeMode(raw.theme_mode),
     glow_style: normalizeGlowStyle(raw.glow_style),
     glow_color: normalizeGlowColor(raw.glow_color),
@@ -252,6 +310,10 @@ export function resolveAppearance(
         ? raw.pill_show_ram
         : DEFAULT_APPEARANCE.pill_show_ram,
     time_format: normalizeTimeFormat(raw.time_format),
+    drop_anim_speed: clampDropSpeed(
+      raw.drop_anim_speed,
+      DEFAULT_APPEARANCE.drop_anim_speed ?? 1
+    ),
   };
 }
 

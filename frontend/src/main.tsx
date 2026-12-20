@@ -1,14 +1,31 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MotionConfig } from 'framer-motion'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import './index.css'
-import App from './App.tsx'
-import { WidgetWindow } from './components/Widgets/WidgetWindow'
 import { WIDGET_KINDS, type WidgetKind } from './widgets/types'
+
+const App = lazy(() => import('./App.tsx'))
+const SettingsWindow = lazy(() =>
+  import('./components/SettingsWindow/SettingsWindow').then((m) => ({
+    default: m.SettingsWindow,
+  })),
+)
+const WidgetWindow = lazy(() =>
+  import('./components/Widgets/WidgetWindow').then((m) => ({
+    default: m.WidgetWindow,
+  })),
+)
 
 function isWidgetKind(value: string | undefined): value is WidgetKind {
   return typeof value === 'string' && (WIDGET_KINDS as string[]).includes(value)
+}
+
+function isSettingsWindow(): boolean {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+    return false
+  }
+  return getCurrentWindow().label === 'settings'
 }
 
 /**
@@ -27,7 +44,12 @@ function readWidgetTarget(): { kind: WidgetKind; id: string } | null {
   return { kind, id }
 }
 
-const widget = readWidgetTarget()
+const settingsWindow = isSettingsWindow()
+const widget = settingsWindow ? null : readWidgetTarget()
+
+if (settingsWindow) {
+  document.documentElement.dataset.window = 'settings'
+}
 
 // The webview brings its own browser chrome: right click offers Back, Refresh,
 // Save as, Print and Inspect, and Alt+Left would navigate the shell away from
@@ -42,7 +64,15 @@ window.addEventListener('keydown', (event) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionConfig reducedMotion="user">
-      {widget ? <WidgetWindow kind={widget.kind} id={widget.id} /> : <App />}
+      <Suspense fallback={null}>
+        {settingsWindow ? (
+          <SettingsWindow />
+        ) : widget ? (
+          <WidgetWindow kind={widget.kind} id={widget.id} />
+        ) : (
+          <App />
+        )}
+      </Suspense>
     </MotionConfig>
   </StrictMode>,
 )

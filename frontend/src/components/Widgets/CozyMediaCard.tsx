@@ -176,7 +176,7 @@ export const CozyMediaCard: React.FC<CozyMediaCardProps> = ({
       session.album?.trim() ||
       session.source_label?.trim() ||
       'Unknown artist'
-    : 'Play Spotify or browser audio';
+    : null;
   const canToggle = Boolean(
     session && (playing ? session.can_pause : session.can_play)
   );
@@ -217,9 +217,11 @@ export const CozyMediaCard: React.FC<CozyMediaCardProps> = ({
         >
           {title}
         </div>
-        <div className="mt-0.5 truncate text-[10px] leading-tight text-[var(--aether-text-3)]">
-          {subtitle}
-        </div>
+        {subtitle ? (
+          <div className="mt-0.5 truncate text-[10px] leading-tight text-[var(--aether-text-3)]">
+            {subtitle}
+          </div>
+        ) : null}
       </div>
     </div>
   );

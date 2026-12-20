@@ -24,11 +24,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config_manager import config_manager
 from .config_api import router as config_router
 from .currency_api import router as currency_router
+from .download_api import router as download_router
 from .event_router import route_event
 from .guide_api import router as guide_router
 from .logging_setup import configure_logging
 from .media_api import router as media_router
 from .notes.note_api import router as notes_router
+from .shelf_api import router as shelf_router
 from .system_api import router as system_router
 from .ws_manager import ws_manager
 
@@ -112,6 +114,8 @@ app.include_router(system_router)
 app.include_router(notes_router)
 app.include_router(guide_router)
 app.include_router(media_router)
+app.include_router(shelf_router)
+app.include_router(download_router)
 
 app.add_middleware(
     CORSMiddleware,

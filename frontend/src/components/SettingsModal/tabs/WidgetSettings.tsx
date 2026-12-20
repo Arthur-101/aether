@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   CalendarDays,
   Clock,
+  Frame,
+  ImagePlus,
   Layers,
   Music2,
   Palette,
@@ -11,11 +13,15 @@ import type { AppearanceConfig, WidgetTheme } from '../../../types/ipc';
 import { resolveAppearance } from '../../Island/appearance';
 import {
   WIDGET_KINDS,
-  WIDGET_LABELS,
+  widgetInstanceLabel,
   type DesktopWidget,
   type WidgetAppearanceOverrides,
   type WidgetKind,
 } from '../../../widgets/types';
+import {
+  pickWidgetMedia,
+  widgetMediaPatch,
+} from '../../Widgets/MediaFrameWidget';
 import {
   SettingsGroup,
   SettingsResetButton,
@@ -26,6 +32,7 @@ import {
   settingsChipClass,
   settingsHintClass,
   settingsLabelClass,
+  settingsSecondaryButtonClass,
 } from '../settingsStyles';
 import { SurfaceSlider } from './SurfaceSliders';
 
@@ -51,6 +58,7 @@ const KindIcon: React.FC<{ kind: DesktopWidget['kind']; size?: number }> = ({
 }) => {
   if (kind === 'media') return <Music2 size={size} />;
   if (kind === 'clock') return <Clock size={size} />;
+  if (kind === 'frame') return <Frame size={size} />;
   return <CalendarDays size={size} />;
 };
 
@@ -439,6 +447,13 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
     widgets.forEach((widget) => onWidgetAppearanceChange(widget.id, patch));
   };
 
+  // The picker runs on the daemon, which hands back a token URL; the frame only
+  // ever stores that URL, never the file path.
+  const chooseFrameMedia = async () => {
+    const patch = widgetMediaPatch(await pickWidgetMedia());
+    if (patch) update(patch);
+  };
+
   /**
    * A theme click also lays down its starting surface: paper and blueprint want
    * square corners, full opacity, and heavier stock or grid grain; aura wants
@@ -481,16 +496,21 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
 
   const textColor = effective.widget_text_color;
   // Theme and clock-face controls only make sense for one concrete widget, so
-  // the shared "All widgets" view stays a clean surface section.
-  const showTheme = Boolean(selected);
+  // the shared "All widgets" view stays a clean surface section. A frame is a
+  // single pinned file, so the media themes have nothing to style.
+  const showTheme = Boolean(selected) && selected?.kind !== 'frame';
   const showClockFace = selected?.kind === 'clock';
+  const frameFit = selected?.appearance?.widget_media_fit ?? 'cover';
+  const frameMediaName = selected?.appearance?.widget_media_name ?? '';
   const themeTitle =
     selected?.kind === 'date'
       ? 'Calendar theme'
       : selected?.kind === 'clock'
         ? 'Clock theme'
         : 'Media theme';
-  const targetLabel = selected ? WIDGET_LABELS[selected.kind] : 'All widgets';
+  const targetLabel = selected
+    ? widgetInstanceLabel(selected, widgets)
+    : 'All widgets';
   const textColorLower = textColor.toLowerCase();
   const customColor =
     Boolean(textColor) && textColorLower !== '#ffffff' && textColorLower !== '#000000';
@@ -555,7 +575,7 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[10.5px] font-medium">
-                      {WIDGET_LABELS[widget.kind]}
+                      {widgetInstanceLabel(widget, widgets)}
                     </span>
                     <span className="block text-[9px] text-[var(--aether-text-3)]">
                       {widget.always_on_top ? 'On top, draggable' : 'Pinned to desktop'}
@@ -606,6 +626,77 @@ export const WidgetSettings: React.FC<WidgetSettingsProps> = ({
           ) : null}
         </div>
       </SettingsGroup>
+
+      {selected?.kind === 'frame' ? (
+        <SettingsGroup
+          icon={<ImagePlus size={13} />}
+          title="Media frame"
+          hint="Pin one image or a looping muted video. It fills the frame edge to edge."
+        >
+          <div className={`${settingsCardClass} px-2.5 py-2`}>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void chooseFrameMedia()}
+                className={settingsSecondaryButtonClass}
+              >
+                <ImagePlus size={12} />
+                Choose image or video
+              </button>
+              {frameMediaName ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    update({
+                      widget_media_url: '',
+                      widget_media_type: undefined,
+                      widget_media_name: '',
+                    })
+                  }
+                  className={settingsChipClass(false)}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+            {frameMediaName ? (
+              <p className={`${settingsHintClass} mt-1.5 truncate`} title={frameMediaName}>
+                {frameMediaName}
+              </p>
+            ) : null}
+
+            <div className="mt-2">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className={settingsLabelClass}>Fit mode</span>
+                <span className="font-mono text-[9px] text-[var(--aether-text-3)]">
+                  {frameFit === 'cover' ? 'Fill' : 'Fit'}
+                </span>
+              </div>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={frameFit === 'cover'}
+                  onClick={() => update({ widget_media_fit: 'cover' })}
+                  className={settingsChipClass(frameFit === 'cover')}
+                >
+                  Fill
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={frameFit === 'contain'}
+                  onClick={() => update({ widget_media_fit: 'contain' })}
+                  className={settingsChipClass(frameFit === 'contain')}
+                >
+                  Fit
+                </button>
+              </div>
+              <p className={`${settingsHintClass} mt-1`}>
+                Fill crops to the frame; Fit shows the whole image or video.
+              </p>
+            </div>
+          </div>
+        </SettingsGroup>
+      ) : null}
 
       {showTheme ? (
         <SettingsGroup

@@ -59,10 +59,7 @@ const DefaultDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
     <div className="flex h-full w-full flex-col px-1 pb-1">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[8.5px] font-semibold uppercase tracking-[0.18em] text-[var(--aether-text-3)]">
-            Calendar
-          </div>
-          <div className="mt-0.5 truncate text-[19px] font-semibold leading-tight text-[var(--aether-text-1)]">
+          <div className="truncate text-[19px] font-semibold leading-tight text-[var(--aether-text-1)]">
             {grid.label}
           </div>
         </div>
@@ -267,9 +264,8 @@ const CozyDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
 
 /**
  * The newsprint date face. Rather than a month grid it prints today as a
- * newspaper date plaque: masthead, huge day numeral, weekday/month/year, and
- * an edition footer. The card is fixed at 280x320, so the extra space is used
- * deliberately instead of being left blank.
+ * newspaper date plaque: huge day numeral, weekday/month/year, and the week
+ * and day-of-year counters.
  */
 const NewsprintDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
   const { now } = model;
@@ -287,16 +283,7 @@ const NewsprintDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
 
   return (
     <div className="flex h-full w-full flex-col px-3.5 py-3">
-      <div className="flex items-center justify-between border-b border-[var(--aether-line)] pb-1 pr-12">
-        <span className="font-serif text-[8px] font-semibold uppercase tracking-[0.24em] text-[var(--aether-text-2)]">
-          The daily
-        </span>
-        <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[var(--aether-text-4)]">
-          Vol. {year}
-        </span>
-      </div>
-
-      <div className="mt-3">
+      <div>
         <div className="font-serif text-[13px] font-semibold uppercase tracking-[0.24em] text-[var(--aether-text-2)]">
           {weekday}
         </div>
@@ -332,15 +319,6 @@ const NewsprintDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
           </div>
         </div>
       </div>
-
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--aether-line)] pt-1.5">
-        <span className="border border-[var(--aether-text-1)] px-1.5 py-0.5 font-serif text-[8px] font-semibold uppercase tracking-[0.2em] text-[var(--aether-text-1)]">
-          Today
-        </span>
-        <span className="font-serif text-[8px] uppercase tracking-[0.18em] text-[var(--aether-text-4)]">
-          Aether
-        </span>
-      </div>
     </div>
   );
 };
@@ -359,10 +337,7 @@ const AuraDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
     <div className="flex h-full w-full flex-col px-3 pb-3 pt-2.5">
       <div className="flex items-start justify-between gap-2 pr-12">
         <div className="min-w-0">
-          <div className="text-[8px] font-medium uppercase tracking-[0.2em] text-[var(--aether-text-4)]">
-            Calendar
-          </div>
-          <div className="mt-0.5 truncate text-[20px] font-light leading-tight tracking-[-0.01em] text-[var(--aether-text-1)]">
+          <div className="truncate text-[20px] font-light leading-tight tracking-[-0.01em] text-[var(--aether-text-1)]">
             {grid.label}
           </div>
         </div>
@@ -479,11 +454,7 @@ const BlueprintDateFace: React.FC<{ model: CalendarModel }> = ({ model }) => {
     <div className="flex h-full w-full flex-col px-3.5 pb-3 pt-2.5">
       <div className="flex items-start justify-between gap-2 pr-14">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-mono text-[7px] font-semibold uppercase tracking-[0.2em] text-[var(--aether-text-2)]">
-            <span className="h-1 w-1 bg-[var(--aether-accent)]" />
-            Calendar grid
-          </div>
-          <div className="mt-0.5 truncate font-mono text-[15px] font-semibold leading-tight tracking-[-0.02em] text-[var(--aether-text-1)]">
+          <div className="truncate font-mono text-[15px] font-semibold leading-tight tracking-[-0.02em] text-[var(--aether-text-1)]">
             {grid.label}
           </div>
         </div>

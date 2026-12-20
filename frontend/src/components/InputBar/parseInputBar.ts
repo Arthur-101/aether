@@ -33,6 +33,11 @@ export const INPUT_COMMANDS: InputCommand[] = [
   { name: '/stopwatch', description: 'Start or pause the stopwatch' },
   { name: '/stopwatch-lap', description: 'Record a stopwatch lap' },
   { name: '/stopwatch-reset', description: 'Reset the stopwatch' },
+  {
+    name: '/download',
+    description: 'Download a link to a chosen folder',
+    argHint: 'url [folder]',
+  },
 ];
 
 export type ParsedInput =
@@ -43,6 +48,7 @@ export type ParsedInput =
   | { kind: 'unit'; conversion: UnitConversion }
   | { kind: 'currency'; amount: number; from: string; to: string | null }
   | { kind: 'math'; expression: string }
+  | { kind: 'url'; url: string }
   | { kind: 'text'; text: string };
 
 export interface UnitDef {
@@ -459,6 +465,24 @@ export function parseDuration(text: string): number | null {
   return total > 0 ? Math.min(Math.round(total), 24 * 60 * 60) : null;
 }
 
+/** A single http(s) token with a plausible host, else null. */
+export function parseUrlInput(text: string): string | null {
+  const raw = text.trim();
+  if (!raw || /\s/.test(raw) || !/^https?:\/\//i.test(raw)) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname;
+    if (!host) return null;
+    if (!host.includes('.') && host !== 'localhost' && !host.startsWith('[')) {
+      return null;
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
 export function parseInputBar(text: string): ParsedInput {
   const trimmed = text.trim();
   if (!trimmed) return { kind: 'empty' };
@@ -473,6 +497,9 @@ export function parseInputBar(text: string): ParsedInput {
     if (!rest.length) return { kind: 'command-list' };
     return { kind: 'unknown-command', name };
   }
+
+  const url = parseUrlInput(trimmed);
+  if (url) return { kind: 'url', url };
 
   // Units first: "1 sec in ms" is a duration, but the currency parser would
   // read both words as ISO-shaped codes.

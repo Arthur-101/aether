@@ -3,6 +3,7 @@ import {
   Calculator,
   CalendarClock,
   Image as ImageIcon,
+  Inbox,
   MessageSquare,
   Power,
   SlidersHorizontal,
@@ -24,6 +25,7 @@ export const DASHBOARD_TABS: DashboardTabDefinition[] = [
   { id: 'clock', label: 'Clock & Tasks', icon: CalendarClock },
   { id: 'stats', label: 'Stats', icon: Activity },
   { id: 'notes', label: 'Notes', icon: StickyNote },
+  { id: 'shelf', label: 'Shelf', icon: Inbox },
   { id: 'wallpaper', label: 'Wallpaper', icon: ImageIcon },
   { id: 'power', label: 'Power', icon: Power },
 ];
@@ -41,6 +43,7 @@ const TAB_IDS = new Set<string>(DEFAULT_TAB_IDS);
  */
 const LEGACY_DEFAULT_LAYOUTS: DashboardTabId[][] = [
   ['controls', 'chat', 'clock', 'stats', 'notes', 'wallpaper', 'power'],
+  ['controls', 'chat', 'calc', 'clock', 'stats', 'notes', 'wallpaper', 'power'],
 ];
 
 function matchesLayout(tabs: DashboardTabId[], layout: DashboardTabId[]): boolean {

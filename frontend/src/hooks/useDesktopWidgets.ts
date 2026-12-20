@@ -29,6 +29,7 @@ import {
   saveWidgets,
 } from '../widgets/store';
 import {
+  MAX_WIDGET_INSTANCES,
   WIDGET_MEDIA_CONTROL_EVENT,
   WIDGET_MOVED_EVENT,
   WIDGET_PIN_EVENT,
@@ -200,9 +201,10 @@ export function useDesktopWidgets({
 
   const addWidget = useCallback((kind: WidgetKind) => {
     setWidgets((current) => {
-      // One widget of each kind lives on the desktop. The picker disables the
-      // button for a kind that is already placed; this is the guard behind it.
-      if (current.some((widget) => widget.kind === kind)) return current;
+      // Kinds are capped per kind (frame allows four copies). The panel disables
+      // the button at the cap; this is the guard behind it.
+      const count = current.filter((widget) => widget.kind === kind).length;
+      if (count >= MAX_WIDGET_INSTANCES[kind]) return current;
       return [...current, createWidget(kind, current)];
     });
   }, []);

@@ -38,6 +38,22 @@ def test_legacy_default_layout_gains_the_calculator_tab():
     assert DEFAULT_DASHBOARD_TABS.index("calc") == DEFAULT_DASHBOARD_TABS.index("chat") + 1
 
 
+def test_default_layout_gains_the_shelf_tab():
+    """An untouched pre-Shelf config adopts the new default layout."""
+    current = [
+        "controls",
+        "chat",
+        "calc",
+        "clock",
+        "stats",
+        "notes",
+        "wallpaper",
+        "power",
+    ]
+    assert normalize_dashboard_tabs(current) == DEFAULT_DASHBOARD_TABS
+    assert "shelf" in DEFAULT_DASHBOARD_TABS
+
+
 def test_calculator_tab_is_kept_and_a_trimmed_layout_is_respected():
     assert normalize_dashboard_tabs(["controls", "chat", "calc"]) == [
         "controls",
@@ -256,6 +272,58 @@ def test_brand_name_is_trimmed_limited_and_backfilled():
     assert normalize_brand_name("") == DEFAULT_BRAND_NAME
     assert normalize_brand_name(None) == DEFAULT_BRAND_NAME
     assert len(normalize_brand_name("x" * 80)) == MAX_BRAND_NAME_LENGTH
+
+
+def test_bar_style_and_placement_default_and_reject_nonsense():
+    defaults = normalize_appearance({})
+    assert defaults["bar_style"] == "notch"
+    assert defaults["bar_placement"] == "attached"
+    assert normalize_appearance({"bar_style": " FULL_BAR "})["bar_style"] == "full_bar"
+    assert (
+        normalize_appearance({"bar_placement": "floating"})["bar_placement"]
+        == "floating"
+    )
+    assert normalize_appearance({"bar_style": "dock"})["bar_style"] == "notch"
+    assert normalize_appearance({"bar_placement": None})["bar_placement"] == "attached"
+
+
+def test_full_bar_active_window_settings_normalize():
+    defaults = normalize_appearance({})
+    assert defaults["full_bar_show_active_window"] is True
+    assert defaults["full_bar_active_window_mode"] == "icon_and_name"
+    assert defaults["full_bar_stack_taskbar"] is True
+
+    custom = normalize_appearance(
+        {
+            "full_bar_show_active_window": False,
+            "full_bar_active_window_mode": " ICON_ONLY ",
+            "full_bar_stack_taskbar": False,
+        }
+    )
+    assert custom["full_bar_show_active_window"] is False
+    assert custom["full_bar_active_window_mode"] == "icon_only"
+    assert custom["full_bar_stack_taskbar"] is False
+
+    # Non-booleans and unknown modes fall back to the shipped defaults.
+    invalid = normalize_appearance(
+        {
+            "full_bar_show_active_window": "yes",
+            "full_bar_active_window_mode": "badge",
+            "full_bar_stack_taskbar": 1,
+        }
+    )
+    assert invalid["full_bar_show_active_window"] is True
+    assert invalid["full_bar_active_window_mode"] == "icon_and_name"
+    assert invalid["full_bar_stack_taskbar"] is True
+
+
+def test_full_bar_height_is_clamped_and_rounded():
+    assert normalize_appearance({})["full_bar_height"] == 38
+    assert normalize_appearance({"full_bar_height": 10})["full_bar_height"] == 30
+    assert normalize_appearance({"full_bar_height": 200})["full_bar_height"] == 52
+    assert normalize_appearance({"full_bar_height": "44.6"})["full_bar_height"] == 45
+    assert normalize_appearance({"full_bar_height": "tall"})["full_bar_height"] == 38
+    assert normalize_appearance({"full_bar_height": None})["full_bar_height"] == 38
 
 
 def test_normalize_config_adds_sections_without_losing_existing_data():

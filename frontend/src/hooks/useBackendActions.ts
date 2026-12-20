@@ -275,6 +275,17 @@ export function useBackendActions(
     sendEvent({ type: 'CAPTURE_SCREEN', payload: {} });
   }, [sendEvent]);
 
+  const listWindows = useCallback(() => {
+    sendEvent({ type: 'LIST_WINDOWS', payload: {} });
+  }, [sendEvent]);
+
+  const captureWindow = useCallback(
+    (hwnd: number) => {
+      sendEvent({ type: 'CAPTURE_WINDOW', payload: { hwnd } });
+    },
+    [sendEvent]
+  );
+
   const deleteSession = useCallback(
     (sessionId: string) => {
       setSessions((prev) => prev.filter((session) => session.id !== sessionId));
@@ -446,6 +457,20 @@ export function useBackendActions(
     [sendEvent]
   );
 
+  const stopWallper = useCallback(
+    () => sendEvent({ type: 'STOP_WALLPER', payload: {} }),
+    [sendEvent]
+  );
+
+  const openWallperUi = useCallback(
+    (selectId?: string) =>
+      sendEvent({
+        type: 'OPEN_WALLPER_UI',
+        payload: selectId ? { select_id: selectId } : {},
+      }),
+    [sendEvent]
+  );
+
   const runPowerAction = useCallback(
     (action: PowerAction, confirm = false) =>
       sendEvent({ type: 'POWER_ACTION', payload: { action, confirm } }),
@@ -512,6 +537,8 @@ export function useBackendActions(
     detachFile,
     captureRegion,
     captureScreen,
+    listWindows,
+    captureWindow,
     deleteSession,
     toggleThinking,
     saveConfig,
@@ -543,6 +570,8 @@ export function useBackendActions(
     applyWallpaper,
     setWallpaperFolder,
     clearWallpaperRecent,
+    stopWallper,
+    openWallperUi,
     runPowerAction,
     refreshComponents,
     installComponent,

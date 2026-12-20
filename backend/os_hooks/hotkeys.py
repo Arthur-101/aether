@@ -25,7 +25,13 @@ from .explorer_spy import DragShiftDetector
 from .hotkey_parser import HotkeyBinding, key_name, modifier_name, parse_hotkey
 from .window_context import get_active_window_context
 
-_ACTIONS = ("dictation", "circle_to_ask", "toggle_drawer", "open_island")
+_ACTIONS = (
+    "dictation",
+    "circle_to_ask",
+    "toggle_drawer",
+    "open_island",
+    "window_screenshot",
+)
 logger = logging.getLogger("aether.hotkeys")
 
 # A quick press of the shared open/voice shortcut opens the island; holding it
@@ -128,6 +134,7 @@ class HotkeyManager:
         on_session_updated: Optional[Callable[[Dict[str, Any]], None]] = None,
         on_wheel_move: Optional[Callable[[int, int], None]] = None,
         on_open_island: Optional[Callable[[], None]] = None,
+        on_window_screenshot: Optional[Callable[[], None]] = None,
         on_hotkey_captured: Optional[Callable[[str], None]] = None,
         on_error: Optional[Callable[[str], None]] = None,
         hold_threshold: float = VOICE_HOLD_SECONDS,
@@ -138,6 +145,7 @@ class HotkeyManager:
         self.on_session_updated = on_session_updated or (lambda data: None)
         self.on_wheel_move = on_wheel_move or (lambda x, y: None)
         self.on_open_island = on_open_island or (lambda: None)
+        self.on_window_screenshot = on_window_screenshot or (lambda: None)
         self.on_hotkey_captured = on_hotkey_captured or (lambda keys: None)
         self.on_error = on_error or (lambda message: None)
         self.hold_threshold = max(0.0, float(hold_threshold))
@@ -265,6 +273,8 @@ class HotkeyManager:
         elif action == "toggle_drawer":
             self._start_recording_safe()
             self.on_voice_state("listening", "Listening for question...")
+        elif action == "window_screenshot":
+            self.on_window_screenshot()
 
     def _stop_action(self, action: str) -> None:
         if action not in self._active:

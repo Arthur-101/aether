@@ -14,9 +14,20 @@ import type {
   WidgetTheme,
 } from '../types/ipc';
 
-export type WidgetKind = 'media' | 'clock' | 'date';
+export type WidgetKind = 'media' | 'clock' | 'date' | 'frame';
 
-export const WIDGET_KINDS: WidgetKind[] = ['media', 'clock', 'date'];
+export const WIDGET_KINDS: WidgetKind[] = ['media', 'clock', 'date', 'frame'];
+
+/**
+ * How many copies of a kind may sit on the desktop at once. The frame is the
+ * only kind that is useful more than once, so it gets four slots.
+ */
+export const MAX_WIDGET_INSTANCES: Record<WidgetKind, number> = {
+  media: 1,
+  clock: 1,
+  date: 1,
+  frame: 4,
+};
 
 export interface DesktopWidget {
   id: string;
@@ -47,6 +58,13 @@ export interface WidgetAppearanceOverrides {
   widget_clock_daydate?: boolean;
   /** Card look shared by the media, clock, and date widgets. */
   widget_theme?: WidgetTheme;
+  /** Token-scoped URL of the image or video pinned in a frame widget. */
+  widget_media_url?: string;
+  widget_media_type?: 'image' | 'video';
+  /** File name shown in Settings; the URL alone is a random token. */
+  widget_media_name?: string;
+  /** `cover` fills the card, `contain` shows the whole file. */
+  widget_media_fit?: 'cover' | 'contain';
 }
 
 export interface WidgetSize {
@@ -63,6 +81,7 @@ export const WIDGET_SIZES: Record<WidgetKind, WidgetSize> = {
   media: { width: 360, height: 236 },
   clock: { width: 272, height: 128 },
   date: { width: 280, height: 320 },
+  frame: { width: 320, height: 220 },
 };
 
 /**
@@ -83,13 +102,28 @@ export const WIDGET_LABELS: Record<WidgetKind, string> = {
   media: 'Media player',
   clock: 'Clock',
   date: 'Date',
+  frame: 'Media frame',
 };
 
 export const WIDGET_DESCRIPTIONS: Record<WidgetKind, string> = {
   media: 'Now playing with transport controls',
   clock: 'Live time in the app time format',
   date: 'Day, date, and month',
+  frame: 'Pinned image or looping video',
 };
+
+/**
+ * `Media frame 2` when several widgets of a kind are placed, else the plain
+ * label. Both widget lists number copies the same way.
+ */
+export function widgetInstanceLabel(
+  widget: DesktopWidget,
+  widgets: DesktopWidget[]
+): string {
+  const sameKind = widgets.filter((other) => other.kind === widget.kind);
+  if (sameKind.length < 2) return WIDGET_LABELS[widget.kind];
+  return `${WIDGET_LABELS[widget.kind]} ${sameKind.indexOf(widget) + 1}`;
+}
 
 /** Payload the main window broadcasts to every widget window. */
 export interface WidgetStatePayload {

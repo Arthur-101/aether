@@ -68,7 +68,8 @@ export const AuraMediaCard: React.FC<AuraMediaCardProps> = ({
       session.album?.trim() ||
       session.source_label?.trim() ||
       'Unknown artist'
-    : 'Play Spotify or browser audio';
+    : null;
+  const album = session?.album?.trim();
   const duration = session?.duration_seconds ?? 0;
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
   const canToggle = Boolean(
@@ -86,10 +87,7 @@ export const AuraMediaCard: React.FC<AuraMediaCardProps> = ({
         }}
       />
 
-      <div className="relative z-10 flex items-center justify-between gap-2 pr-12">
-        <span className="text-[8px] font-medium uppercase tracking-[0.22em] text-[var(--aether-text-3)]">
-          Now playing
-        </span>
+      <div className="relative z-10 flex items-center justify-end gap-2 pr-12">
         <span className="flex min-w-0 max-w-[150px] items-center gap-1.5 rounded-full border border-[var(--aura-line)] bg-[var(--aether-fill)] px-2 py-0.5 text-[8px] text-[var(--aether-text-2)]">
           <span className="h-1 w-1 shrink-0 rounded-full bg-[var(--aether-accent)]" />
           <span className="truncate">{outputLabel(audioDevices)}</span>
@@ -108,12 +106,16 @@ export const AuraMediaCard: React.FC<AuraMediaCardProps> = ({
           >
             {title}
           </div>
-          <div className="mt-1 truncate text-[11px] text-[var(--aether-text-2)]">
-            {subtitle}
-          </div>
-          <div className="mt-0.5 truncate text-[9px] text-[var(--aether-text-4)]">
-            {session?.album?.trim() || (session ? 'Single' : 'No media session')}
-          </div>
+          {subtitle ? (
+            <div className="mt-1 truncate text-[11px] text-[var(--aether-text-2)]">
+              {subtitle}
+            </div>
+          ) : null}
+          {album ? (
+            <div className="mt-0.5 truncate text-[9px] text-[var(--aether-text-4)]">
+              {album}
+            </div>
+          ) : null}
         </div>
       </div>
 

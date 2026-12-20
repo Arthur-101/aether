@@ -65,9 +65,9 @@ const DefaultClockFace: React.FC<ClockFaceProps> = ({
 };
 
 /**
- * The cozy clock face: the same time, but set on the warm wash with a soft
- * local-time eyebrow, a translucent seconds pill, and the day/date in a
- * matching chip. It deliberately keeps the type large and quiet.
+ * The cozy clock face: the same time, but set on the warm wash with a
+ * translucent seconds pill and the day/date in a matching chip. It
+ * deliberately keeps the type large and quiet.
  */
 const CozyClockFace: React.FC<ClockFaceProps> = ({
   timeFormat,
@@ -104,9 +104,9 @@ const CozyClockFace: React.FC<ClockFaceProps> = ({
 };
 
 /**
- * The newsprint clock: a printed masthead and rule above a mono time, with a
- * serif caption underneath. No spelled-out words — the editorial character
- * comes from the typography and the ink rules.
+ * The newsprint clock: a mono time with a serif caption underneath. No
+ * spelled-out words — the editorial character comes from the typography and
+ * the ink rules.
  */
 const NewsprintClockFace: React.FC<ClockFaceProps> = ({
   timeFormat,
@@ -117,15 +117,6 @@ const NewsprintClockFace: React.FC<ClockFaceProps> = ({
 
   return (
     <div className="flex h-full w-full flex-col justify-center px-3.5 py-2.5">
-      <div className="flex items-center justify-between border-b border-[var(--aether-line)] pb-1 pr-12">
-        <span className="font-serif text-[8px] font-semibold uppercase tracking-[0.22em] text-[var(--aether-text-3)]">
-          Local time
-        </span>
-        <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[var(--aether-text-4)]">
-          {timeFormat === '24h' ? '24H' : '12H'}
-        </span>
-      </div>
-
       <div className="flex flex-1 flex-col justify-center">
         <div className="flex items-baseline justify-center gap-1.5">
           <span className="font-mono text-[58px] font-semibold leading-[0.86] tracking-[-0.05em] tabular-nums text-[var(--aether-text-1)]">
@@ -194,9 +185,9 @@ const AuraClockFace: React.FC<ClockFaceProps> = ({
 };
 
 /**
- * The blueprint clock: a drafting-table instrument. Mono numerals sit between
- * thin header and date rules, with the format tag and a boxed seconds readout
- * acting as the small technical annotations.
+ * The blueprint clock: a drafting-table instrument. Mono numerals sit above a
+ * thin date rule, with a boxed seconds readout acting as the small technical
+ * annotation.
  */
 const BlueprintClockFace: React.FC<ClockFaceProps> = ({
   timeFormat,
@@ -207,16 +198,6 @@ const BlueprintClockFace: React.FC<ClockFaceProps> = ({
 
   return (
     <div className="flex h-full w-full flex-col px-3.5 py-2.5">
-      <div className="flex items-center justify-between border-b border-[var(--aether-line)] pb-1 pr-14">
-        <span className="flex items-center gap-1.5 font-mono text-[7.5px] font-semibold uppercase tracking-[0.22em] text-[var(--aether-text-2)]">
-          <span className="h-1 w-1 bg-[var(--aether-accent)]" />
-          Local time
-        </span>
-        <span className="font-mono text-[7.5px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
-          Ref / {timeFormat === '24h' ? '24H' : '12H'}
-        </span>
-      </div>
-
       <div className="flex flex-1 items-center justify-center gap-2">
         <span className="font-mono text-[54px] font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums text-[var(--aether-text-1)]">
           {parts.time}
@@ -234,12 +215,9 @@ const BlueprintClockFace: React.FC<ClockFaceProps> = ({
       </div>
 
       {showDayDate ? (
-        <div className="flex items-center justify-between gap-2 border-t border-[var(--aether-line-soft)] pt-1">
-          <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--aether-text-2)]">
+        <div className="border-t border-[var(--aether-line-soft)] pt-1">
+          <span className="block min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--aether-text-2)]">
             {parts.dayDate}
-          </span>
-          <span className="shrink-0 font-mono text-[7px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
-            Aether
           </span>
         </div>
       ) : null}

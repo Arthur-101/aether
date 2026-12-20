@@ -51,8 +51,16 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
             "settings" => {
-                show_main(app);
-                let _ = app.emit("aether:open-settings", ());
+                // Build the webview off the Win32 menu callback thread to
+                // avoid WebView2 re-entrancy while the tray menu is closing.
+                let handle = app.clone();
+                std::thread::spawn(move || {
+                    if let Err(err) =
+                        crate::settings_window::open_settings_window_sync(handle, None)
+                    {
+                        log::warn!("Could not open settings window: {err}");
+                    }
+                });
             }
             "quit" => {
                 // Let the webview send KILL_APP so the Python daemon and any

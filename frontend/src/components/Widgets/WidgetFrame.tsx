@@ -19,6 +19,11 @@ interface WidgetFrameProps {
   backdrop?: string | null;
   /** Hides the card itself, leaving only the text and controls. */
   clearSurface?: boolean;
+  /**
+   * Drops the padding and the reserved header row so the content (a frame's
+   * media) reaches the rounded edges; the toolbar floats over it on hover.
+   */
+  edgeToEdge?: boolean;
   onTogglePinned: () => void;
   onClose: () => void;
   /** Starts a native window drag. Ignored when the press lands on a control. */
@@ -46,6 +51,7 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
   tone = 'default',
   backdrop = null,
   clearSurface = false,
+  edgeToEdge = false,
   onTogglePinned,
   onClose,
   onDragStart,
@@ -57,8 +63,10 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
   const newsprint = tone === 'newsprint';
   const aura = tone === 'aura';
   const blueprint = tone === 'blueprint';
-  const floatingHeader = cozy || newsprint || aura || blueprint;
-  const minimalHeader = newsprint || aura || blueprint;
+  const floatingHeader = cozy || newsprint || aura || blueprint || edgeToEdge;
+  // An edge-to-edge card is mostly content, so its toolbar is the compact
+  // bordered pill rather than a grip plus label over the media.
+  const minimalHeader = newsprint || aura || blueprint || edgeToEdge;
   const showCozyBackdrop = cozy && !clearSurface;
   const showAuraBackdrop = aura && !clearSurface;
   const controlClass = `flex h-5 w-5 items-center justify-center ${
@@ -186,11 +194,13 @@ export const WidgetFrame: React.FC<WidgetFrameProps> = ({
 
       <div
         className={`relative z-10 flex min-h-0 flex-1 flex-col ${
-          newsprint || aura || blueprint
+          edgeToEdge
             ? 'p-0'
-            : cozy
-              ? 'px-3 pb-2.5 pt-2'
-              : 'px-2.5 pt-1.5 pb-2.5'
+            : newsprint || aura || blueprint
+              ? 'p-0'
+              : cozy
+                ? 'px-3 pb-2.5 pt-2'
+                : 'px-2.5 pt-1.5 pb-2.5'
         }`}
       >
         {children}

@@ -75,6 +75,11 @@ def wire_hotkey_callbacks() -> None:
             ws_manager.broadcast("OPEN_INPUT_BAR", {"source": "hotkey"}), loop
         )
 
+    def on_window_screenshot() -> None:
+        asyncio.run_coroutine_threadsafe(
+            ws_manager.broadcast("OPEN_WINDOW_SCREENSHOT", {}), loop
+        )
+
     def on_session_updated(data: Dict[str, Any]) -> None:
         asyncio.run_coroutine_threadsafe(
             ws_manager.broadcast("SESSION_UPDATED", data), loop
@@ -97,6 +102,7 @@ def wire_hotkey_callbacks() -> None:
     hotkey_manager.on_wheel_move = on_wheel_move
     hotkey_manager.on_circle_to_ask = on_circle_to_ask
     hotkey_manager.on_open_island = on_open_island
+    hotkey_manager.on_window_screenshot = on_window_screenshot
     hotkey_manager.on_session_updated = on_session_updated
     hotkey_manager.on_hotkey_captured = on_hotkey_captured
     hotkey_manager.on_error = on_error

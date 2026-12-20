@@ -1,7 +1,7 @@
 import React from 'react';
-import { Hourglass, Timer } from 'lucide-react';
+import { Download, Hourglass, Timer } from 'lucide-react';
 import { useTimeFormat } from '../../hooks/useTimeFormat';
-import type { MediaJob } from '../../types/ipc';
+import type { DownloadJob, MediaJob } from '../../types/ipc';
 import { MediaBars } from './MediaBars';
 import { formatClockTime } from './timeFormat';
 import type { ClockTools } from './useClockTools';
@@ -22,6 +22,8 @@ interface NotchIdleProps {
   clockTools: ClockTools;
   /** A running or queued media job, which takes over the pill. */
   job: MediaJob | null;
+  /** A queued or downloading link download, shown ahead of media jobs. */
+  downloadJob?: DownloadJob | null;
   onOpen: () => void;
 }
 
@@ -33,9 +35,54 @@ export const NotchIdle: React.FC<NotchIdleProps> = ({
   showClock,
   clockTools,
   job,
+  downloadJob,
   onOpen,
 }) => {
   const timeFormat = useTimeFormat();
+
+  if (downloadJob) {
+    const percent = Math.max(0, Math.min(100, Math.round(downloadJob.progress)));
+    const indeterminate =
+      downloadJob.progress <= 0 && downloadJob.status === 'downloading';
+    const label = downloadJob.status === 'queued' ? 'Queued' : 'Downloading';
+    return (
+      <button
+        type="button"
+        data-aether-island-trigger
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpen();
+        }}
+        aria-label={`${label} ${downloadJob.file_name || downloadJob.url}, ${percent} percent`}
+        className="focus-inset relative flex h-full w-full items-center justify-center px-3 text-[var(--aether-text-1)]"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <Download
+            size={11}
+            strokeWidth={2.4}
+            aria-hidden
+            className="shrink-0 text-emerald-400"
+          />
+          <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.12em] text-emerald-400">
+            {label}
+          </span>
+          <span className="h-1.5 w-[74px] shrink-0 overflow-hidden rounded-full bg-[var(--aether-surface-3)]">
+            <span
+              className={`block h-full rounded-full bg-emerald-400 ${
+                indeterminate
+                  ? 'w-1/3 animate-pulse motion-reduce:animate-none'
+                  : 'transition-[width] duration-200'
+              }`}
+              style={indeterminate ? undefined : { width: `${percent}%` }}
+            />
+          </span>
+          <span className="shrink-0 font-mono text-[10px] font-semibold tabular-nums text-[var(--aether-text-1)]">
+            {percent}%
+          </span>
+        </span>
+      </button>
+    );
+  }
 
   // The job is temporary and more useful than the clock: replace the whole
   // readout with its progress, then fall back to the normal pill on finish.

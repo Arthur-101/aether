@@ -147,6 +147,18 @@ function normalizeWidgetAppearance(
   ) {
     out.widget_theme = raw.widget_theme;
   }
+  if (typeof raw.widget_media_url === 'string') {
+    out.widget_media_url = raw.widget_media_url;
+  }
+  if (raw.widget_media_type === 'image' || raw.widget_media_type === 'video') {
+    out.widget_media_type = raw.widget_media_type;
+  }
+  if (typeof raw.widget_media_name === 'string') {
+    out.widget_media_name = raw.widget_media_name;
+  }
+  if (raw.widget_media_fit === 'cover' || raw.widget_media_fit === 'contain') {
+    out.widget_media_fit = raw.widget_media_fit;
+  }
   return Object.keys(out).length ? out : undefined;
 }
 

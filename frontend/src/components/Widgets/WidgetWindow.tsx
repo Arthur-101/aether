@@ -16,12 +16,14 @@ import {
   WIDGET_STATE_EVENT,
   WIDGET_STATE_REQUEST,
   deviceScale,
+  type WidgetAppearanceOverrides,
   type WidgetKind,
   type WidgetStatePayload,
 } from '../../widgets/types';
 import { ClockWidget } from './ClockWidget';
 import { DateWidget } from './DateWidget';
 import { DesktopMediaWidget } from './DesktopMediaWidget';
+import { MediaFrameWidget } from './MediaFrameWidget';
 import { useAuraPalette } from './useAuraPalette';
 import { WidgetFrame } from './WidgetFrame';
 import { buildWidgetSurfaceTheme } from './widgetSurfaceTheme';
@@ -194,10 +196,29 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
     []
   );
 
+  // Frame media is picked inside this window, so the new appearance travels to
+  // the main window, which owns the widget list.
+  const updateAppearance = useCallback(
+    (patch: WidgetAppearanceOverrides) => {
+      void emitTo('main', 'aether:widget-action', {
+        action: 'appearance',
+        id,
+        patch,
+      }).catch(() => undefined);
+    },
+    [id]
+  );
+
   if (!state) return null;
 
+  // Media frames always use the clean default glass frame rather than
+  // inheriting glowing cozy/aura skins from other widgets.
+  const frameAppearance =
+    kind === 'frame'
+      ? { ...widgetAppearance, widget_theme: 'default' as const }
+      : widgetAppearance;
   const surface = buildWidgetSurfaceTheme(
-    widgetAppearance,
+    frameAppearance,
     auraPalette,
     kind,
     mediaArtwork,
@@ -231,6 +252,7 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
         tone={surface.tone}
         backdrop={surface.backdrop}
         clearSurface={surface.clearSurface}
+        edgeToEdge={kind === 'frame'}
         onTogglePinned={togglePinned}
         onClose={close}
         onDragStart={beginDrag}
@@ -253,6 +275,14 @@ export const WidgetWindow: React.FC<WidgetWindowProps> = ({ kind, id }) => {
         ) : null}
         {kind === 'date' ? (
           <DateWidget theme={widgetAppearance.widget_theme} />
+        ) : null}
+        {kind === 'frame' ? (
+          <MediaFrameWidget
+            url={self?.appearance?.widget_media_url}
+            mediaType={self?.appearance?.widget_media_type}
+            fit={self?.appearance?.widget_media_fit}
+            onUpdateAppearance={updateAppearance}
+          />
         ) : null}
       </WidgetFrame>
     </div>

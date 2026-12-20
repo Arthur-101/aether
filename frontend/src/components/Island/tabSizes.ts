@@ -15,6 +15,7 @@ export const TAB_WIDTH: Record<DashboardTabId, number> = {
   clock: 940,
   stats: 1120,
   notes: 1020,
+  shelf: 760,
   wallpaper: 720,
   power: 640,
 };

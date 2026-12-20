@@ -10,15 +10,21 @@ safe to call from the request worker and cannot take the daemon down.
 """
 
 import ctypes
+import json
+import mimetypes
 import os
 import sys
 import threading
 import time
 import uuid
 from ctypes import wintypes
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
+
+from .config_manager import get_app_dir
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 _dialog_lock = threading.Lock()
@@ -28,10 +34,49 @@ _FILE_FILTERS: Dict[str, List[Tuple[str, str]]] = {
     "onnx": [("ONNX models", "*.onnx"), ("All files", "*.*")],
     "audio": [("Audio files", "*.wav;*.mp3;*.flac"), ("All files", "*.*")],
     "image": [("Images", "*.png;*.jpg;*.jpeg;*.webp"), ("All files", "*.*")],
+    "widget_media": [
+        (
+            "Images and videos",
+            "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.svg;*.mp4;*.webm;*.mov;*.m4v",
+        ),
+        ("Images", "*.png;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.svg"),
+        ("Videos", "*.mp4;*.webm;*.mov;*.m4v"),
+        ("All files", "*.*"),
+    ],
     "document": [("Documents", "*.pdf;*.docx;*.md"), ("All files", "*.*")],
     "app": [("Apps and shortcuts", "*.exe;*.lnk"), ("All files", "*.*")],
     "all": [("All files", "*.*")],
 }
+
+# Widget media is exposed under an opaque token, so the webview never needs a
+# filesystem scope: a widget only holds `.../widget-media/<token>` URLs.
+_WIDGET_MEDIA_FILE = "widget_media.json"
+# Mirrors main.WS_PORT. Importing main here would pull the whole daemon (and
+# LiteLLM) into anything that imports this router, so the value is duplicated.
+_WIDGET_MEDIA_PORT = 8765
+_VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".m4v"}
+_widget_media_lock = threading.Lock()
+
+
+def _read_widget_media() -> Dict[str, str]:
+    """Loads the token -> absolute path map; a bad file reads as empty."""
+    try:
+        data = json.loads((get_app_dir() / _WIDGET_MEDIA_FILE).read_text("utf-8"))
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        token: path
+        for token, path in data.items()
+        if isinstance(token, str) and isinstance(path, str)
+    }
+
+
+def _write_widget_media(tokens: Dict[str, str]) -> None:
+    (get_app_dir() / _WIDGET_MEDIA_FILE).write_text(
+        json.dumps(tokens, indent=2), encoding="utf-8"
+    )
 
 # Common file dialog flags (commdlg.h).
 _OFN_FILEMUSTEXIST = 0x00001000
@@ -368,6 +413,91 @@ def pick_file(
                     pythoncom.CoUninitialize()
                 except Exception:
                     pass
+
+
+def _placement(
+    x: Optional[int],
+    y: Optional[int],
+    width: Optional[int],
+    height: Optional[int],
+) -> Optional[Dict[str, int]]:
+    """Returns a sane dialog rect, or None to let Windows place the dialog."""
+    if (
+        x is not None
+        and y is not None
+        and width is not None
+        and height is not None
+        and width > 0
+        and height > 0
+    ):
+        return {"x": x, "y": y, "width": width, "height": height}
+    return None
+
+
+@router.post("/widget-media/pick")
+def pick_widget_media(
+    x: Optional[int] = None,
+    y: Optional[int] = None,
+    width: Optional[int] = None,
+    height: Optional[int] = None,
+) -> dict:
+    """Picks an image or video for a frame widget and returns a token URL.
+
+    The chosen path is stored under a random token, so the returned URL is the
+    only thing the webview ever handles.
+    """
+    try:
+        with _dialog_lock:
+            _place_native_dialog(_placement(x, y, width, height))
+            path = _show_open_file("Choose image or video", "widget_media")
+    except Exception as exc:
+        return {"cancelled": True, "error": str(exc)}
+    if not path:
+        return {"cancelled": True}
+
+    resolved = Path(path)
+    token = uuid.uuid4().hex
+    with _widget_media_lock:
+        tokens = _read_widget_media()
+        tokens[token] = str(resolved)
+        _write_widget_media(tokens)
+    return {
+        "token": token,
+        "url": f"http://127.0.0.1:{_WIDGET_MEDIA_PORT}/api/system/widget-media/{token}",
+        "media_type": (
+            "video" if resolved.suffix.lower() in _VIDEO_SUFFIXES else "image"
+        ),
+        "name": resolved.name,
+    }
+
+
+@router.get("/widget-media/{token}")
+def get_widget_media(token: str) -> FileResponse:
+    """Serves the picked file by token; FileResponse answers Range requests."""
+    with _widget_media_lock:
+        path = _read_widget_media().get(token)
+    if not path:
+        raise HTTPException(status_code=404, detail="Unknown media token")
+    file = Path(path)
+    if not file.is_file():
+        raise HTTPException(status_code=404, detail="Media file not found")
+    return FileResponse(
+        file, media_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+    )
+
+
+@router.get("/active-window")
+def active_window() -> dict:
+    """Foreground app for the full bar's active-window label.
+
+    Never raises: an unavailable probe simply reports no window.
+    """
+    try:
+        from .os_hooks.window_capture import get_active_window_info
+
+        return {"window": get_active_window_info()}
+    except Exception:
+        return {"window": None}
 
 
 @router.post("/clean-temp")

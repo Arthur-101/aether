@@ -11,6 +11,7 @@ import type {
   AttachmentItem,
   AudioOutputDevice,
   BluetoothDeviceInfo,
+  CapturableWindow,
   ChatTurn,
   ClockAlert,
   ComponentInfo,
@@ -18,6 +19,7 @@ import type {
   ComponentResult,
   ComponentDirResult,
   DisplayInfo,
+  DownloadJob,
   IncomingEnvelope,
   LocalVoiceState,
   MediaJob,
@@ -72,7 +74,8 @@ function mergeMediaJob(
   }
   return next;
 }
-export function useBackendSocket() {
+export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
+  const role = options?.role ?? 'main';
   const [voiceState, setVoiceState] = useState<VoiceState>('idle');
   const [voiceTranscript, setVoiceTranscript] = useState('');
   const [ttsState, setTtsState] = useState<SpeechState>({
@@ -152,7 +155,10 @@ export function useBackendSocket() {
   const [powerResult, setPowerResult] = useState<PowerActionResult | null>(null);
   const [lastWheelResult, setLastWheelResult] = useState<string | null>(null);
   const [mediaJobs, setMediaJobs] = useState<Record<string, MediaJob>>({});
+  const [downloadJobs, setDownloadJobs] = useState<Record<string, DownloadJob>>({});
   const [openInputBarRequest, setOpenInputBarRequest] = useState(0);
+  const [capturableWindows, setCapturableWindows] = useState<CapturableWindow[]>([]);
+  const [openWindowPickerRequest, setOpenWindowPickerRequest] = useState(0);
   const mouseListenersRef = useRef<Set<MouseSubscriber>>(new Set());
   const wasConnectedRef = useRef(false);
   // Id of the prompt whose reply may clear the foreground "Thinking..." state.
@@ -199,6 +205,24 @@ export function useBackendSocket() {
         case 'MEDIA_JOB_RESULT':
           setMediaJobs((prev) => mergeMediaJob(prev, payload as MediaJob));
           break;
+        case 'DOWNLOAD_UPDATED': {
+          const job = payload as DownloadJob;
+          if (job.status === 'done' && job.added_to_shelf) {
+            window.dispatchEvent(new Event('aether:shelf-updated'));
+          }
+          setDownloadJobs((prev) => {
+            const next = { ...prev, [job.id]: job };
+            const ids = Object.keys(next);
+            if (ids.length > 12) {
+              const finished = ids.filter((id) =>
+                ['done', 'error', 'cancelled'].includes(next[id].status)
+              );
+              for (const id of finished.slice(0, ids.length - 12)) delete next[id];
+            }
+            return next;
+          });
+          break;
+        }
         case 'FILE_ATTACHED_READY':
           setAttachments(
             (payload.attachments as AttachmentItem[] | undefined) ?? []
@@ -365,7 +389,7 @@ export function useBackendSocket() {
           // Audio levels arrive at 30 Hz. Forward them straight to the widget
           // windows instead of putting them in React state: the cozy card
           // writes them to CSS variables, so no component tree re-renders.
-          if (isTauri()) {
+          if (isTauri() && role === 'main') {
             void emit(WIDGET_AUDIO_EVENT, payload).catch(() => undefined);
           }
           break;
@@ -547,6 +571,12 @@ export function useBackendSocket() {
         case 'OPEN_INPUT_BAR':
           setOpenInputBarRequest((request) => request + 1);
           break;
+        case 'WINDOWS_LIST':
+          setCapturableWindows((payload.windows as CapturableWindow[] | undefined) || []);
+          break;
+        case 'OPEN_WINDOW_SCREENSHOT':
+          setOpenWindowPickerRequest((n) => n + 1);
+          break;
         // Both outcomes bring the hidden overlay back; failures report through
         // the normal ERROR banner.
         case 'SCREENSHOT_ATTACHED':
@@ -566,14 +596,28 @@ export function useBackendSocket() {
   });
   useEffect(() => {
     if (!connected) return;
-    const bootTypes: OutgoingEvent['type'][] = ['LIST_SESSIONS', 'LIST_TASKS', 'GET_CONFIG', 'GET_SYSTEM_STATE', 'GET_MODEL_STATUS', 'GET_WEATHER', 'GET_TASKBAR_APPS', 'GET_MEDIA_STATE', 'LIST_AUDIO_DEVICES', 'GET_DISPLAY_INFO', 'GET_WALLPAPER_STATE', 'GET_LOCAL_VOICES'];
+    const bootTypes: OutgoingEvent['type'][] = [
+      'LIST_SESSIONS',
+      'LIST_TASKS',
+      'GET_CONFIG',
+      'GET_SYSTEM_STATE',
+      'GET_MODEL_STATUS',
+      ...(role === 'main' ? (['GET_WEATHER'] as const) : []),
+      'GET_TASKBAR_APPS',
+      'GET_MEDIA_STATE',
+      'LIST_AUDIO_DEVICES',
+      'GET_DISPLAY_INFO',
+      'GET_WALLPAPER_STATE',
+      'GET_LOCAL_VOICES',
+    ];
     bootTypes.forEach((type) => sendEvent({ type, payload: {} } as OutgoingEvent));
+    if (role !== 'main') return;
     const weatherTimer = window.setInterval(
       () => sendEvent({ type: 'GET_WEATHER', payload: {} }),
       15 * 60 * 1000
     );
     return () => window.clearInterval(weatherTimer);
-  }, [connected, sendEvent]);
+  }, [connected, sendEvent, role]);
 
   useEffect(() => {
     // A daemon restart can reconnect without ever sending an idle event. Clear
@@ -584,6 +628,7 @@ export function useBackendSocket() {
       setTtsState({ status: 'idle', request_id: '', message: '' });
       // A restart mid-job would otherwise strand a progress pill forever.
       setMediaJobs({});
+      setDownloadJobs({});
     }
     wasConnectedRef.current = connected;
   }, [connected]);
@@ -653,6 +698,14 @@ export function useBackendSocket() {
       null
     );
   }, [mediaJobs]);
+
+  const activeDownload = useMemo(() => {
+    const active = Object.values(downloadJobs).filter(
+      (job) => job.status === 'downloading' || job.status === 'queued'
+    );
+    active.sort((a, b) => b.created_at - a.created_at);
+    return active[0] ?? null;
+  }, [downloadJobs]);
 
   const submitMediaJob = useCallback(
     (payload: Extract<OutgoingEvent, { type: 'SUBMIT_MEDIA_JOB' }>['payload']) => {
@@ -741,7 +794,11 @@ export function useBackendSocket() {
     lastWheelResult,
     mediaJobs,
     activeMediaJob,
+    downloadJobs,
+    activeDownload,
     openInputBarRequest,
+    capturableWindows,
+    openWindowPickerRequest,
     subscribeMouse,
     ...actions,
     // Wrapped so every prompt carries a request id the reply can be matched to.

@@ -55,11 +55,42 @@ export async function openSettingsPageExternal(page: string): Promise<boolean> {
  * Explorer moves to the right instead.
  */
 export function placementBesideSettings(): ExternalPlacement | undefined {
+  const minWidth = 320;
+  const dpr = window.devicePixelRatio || 1;
+
+  if (document.documentElement.dataset.window === 'settings') {
+    const screenAny = window.screen as Screen & {
+      availLeft?: number;
+      availTop?: number;
+    };
+    const availLeft = screenAny.availLeft ?? 0;
+    const availTop = screenAny.availTop ?? 0;
+    const availWidth = window.screen.availWidth || 1280;
+    const availHeight = window.screen.availHeight || 720;
+    const winLeft = window.screenX;
+    const winRight = winLeft + window.outerWidth;
+    const spaceLeft = winLeft - availLeft;
+    const spaceRight = availLeft + availWidth - winRight;
+    const useLeft = spaceLeft >= spaceRight;
+    const available = useLeft ? spaceLeft : spaceRight;
+    const height = Math.min(723, availHeight - 32);
+    if (available < minWidth || height < 240) return undefined;
+
+    const width = Math.min(714, available);
+    const left = useLeft ? availLeft : availLeft + availWidth - width;
+    const top = Math.max(availTop, Math.min(window.screenY, availTop + availHeight - height));
+    return {
+      x: Math.round(left * dpr),
+      y: Math.round(top * dpr),
+      width: Math.round(width * dpr),
+      height: Math.round(height * dpr),
+    };
+  }
+
   const panel = document.querySelector<HTMLElement>('[data-aether-settings-panel]');
   if (!panel) return undefined;
 
   const rect = panel.getBoundingClientRect();
-  const minWidth = 320;
   // Match the reference layout: a ~800x810 px Explorer at the top-left, with
   // the Settings panel open on the right.
   const height = Math.min(723, window.innerHeight);
@@ -72,7 +103,6 @@ export function placementBesideSettings(): ExternalPlacement | undefined {
   const width = Math.min(714, available);
   const left = useLeft ? 0 : window.innerWidth - width;
   const top = 0;
-  const dpr = window.devicePixelRatio || 1;
   return {
     x: Math.round((window.screenX + left) * dpr),
     y: Math.round((window.screenY + top) * dpr),

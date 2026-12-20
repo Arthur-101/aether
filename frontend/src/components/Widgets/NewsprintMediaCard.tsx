@@ -74,7 +74,9 @@ export const NewsprintMediaCard: React.FC<NewsprintMediaCardProps> = ({
       session.album?.trim() ||
       session.source_label?.trim() ||
       'Unknown artist'
-    : 'Play Spotify or browser audio';
+    : null;
+  const album = session?.album?.trim();
+  const source = session?.source_label?.trim();
   const duration = session?.duration_seconds ?? 0;
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
   const canToggle = Boolean(
@@ -83,10 +85,7 @@ export const NewsprintMediaCard: React.FC<NewsprintMediaCardProps> = ({
 
   return (
     <div className="flex h-full w-full flex-col px-3.5 pb-3 pt-2.5">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--aether-line)] pb-1 pr-12">
-        <span className="font-serif text-[8px] font-semibold uppercase tracking-[0.22em] text-[var(--aether-text-2)]">
-          Now playing
-        </span>
+      <div className="flex items-center justify-end gap-2 border-b border-[var(--aether-line)] pb-1 pr-12">
         <span className="min-w-0 truncate font-mono text-[8px] uppercase tracking-[0.1em] text-[var(--aether-text-4)]">
           {outputLabel(audioDevices)}
         </span>
@@ -105,17 +104,23 @@ export const NewsprintMediaCard: React.FC<NewsprintMediaCardProps> = ({
           >
             {title}
           </div>
-          <div className="mt-1 truncate font-serif text-[11px] italic text-[var(--aether-text-3)]">
-            {subtitle}
-          </div>
-          <div className="mt-2 border-t border-dashed border-[var(--aether-line-soft)] pt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[var(--aether-text-4)]">
-            <span className="block truncate">
-              {session?.album?.trim() || (session ? 'Single' : 'No signal')}
-            </span>
-            <span className="mt-0.5 block text-[var(--aether-text-3)]">
-              {session?.source_label?.trim() || 'Aether desktop'}
-            </span>
-          </div>
+          {subtitle ? (
+            <div className="mt-1 truncate font-serif text-[11px] italic text-[var(--aether-text-3)]">
+              {subtitle}
+            </div>
+          ) : null}
+          {album || source ? (
+            <div className="mt-2 border-t border-dashed border-[var(--aether-line-soft)] pt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-[var(--aether-text-4)]">
+              {album ? (
+                <span className="block truncate">{album}</span>
+              ) : null}
+              {source ? (
+                <span className="mt-0.5 block text-[var(--aether-text-3)]">
+                  {source}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -135,10 +140,7 @@ export const NewsprintMediaCard: React.FC<NewsprintMediaCardProps> = ({
           />
         </div>
 
-        <div className="mt-1.5 flex items-center justify-between gap-2">
-          <span className="font-serif text-[8px] uppercase tracking-[0.18em] text-[var(--aether-text-4)]">
-            {playing ? 'On air' : session ? 'Paused' : 'Off air'}
-          </span>
+        <div className="mt-1.5 flex items-center justify-end gap-2">
           <div className="flex items-center gap-0.5">
             <button
               type="button"

@@ -3,8 +3,10 @@ import {
   AlertTriangle,
   Check,
   Download,
+  ExternalLink,
   Loader2,
   RefreshCw,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -14,6 +16,7 @@ import type {
   ComponentProgress,
   ComponentResult,
 } from '../../../types/ipc';
+import { openExternalTarget } from '../../../lib/externalWindows';
 import { SettingsGroup } from '../SettingsControls';
 import {
   settingsCardClass,
@@ -55,6 +58,17 @@ function formatSize(bytes: number): string {
 
 const accentButtonClass =
   'accent-fill inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[10px] font-semibold transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--aether-accent)]';
+
+const WALLPER_VERSION = 'v1.0.0';
+const WALLPER_DOWNLOAD_URL =
+  'https://github.com/Arthur-101/Wallper/releases/download/v1.0.0/Wallper-Setup-1.0.0.exe';
+const WALLPER_RELEASE_URL =
+  'https://github.com/Arthur-101/Wallper/releases/tag/v1.0.0';
+
+async function openWallperUrl(url: string): Promise<void> {
+  const opened = await openExternalTarget(url);
+  if (!opened) window.open(url, '_blank', 'noopener,noreferrer');
+}
 
 const ComponentRow: React.FC<{
   component: ComponentInfo;
@@ -202,6 +216,48 @@ export const ComponentsSettings: React.FC<ComponentsSettingsProps> = ({
 
   return (
     <div className="flex flex-col gap-4 pb-2">
+      <SettingsGroup
+        icon={<Sparkles size={13} />}
+        title="Other apps you may like"
+        hint="Companion apps made to work smoothly alongside Aether."
+      >
+        <div className={settingsCardClass}>
+          <div className="flex items-start justify-between gap-3 px-2.5 py-2.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-[var(--aether-text-1)]">
+                  Wallper
+                </span>
+                <span className="rounded-full border border-[var(--aether-line-soft)] px-1.5 py-px text-[8px] font-semibold text-[var(--aether-text-3)]">
+                  {WALLPER_VERSION}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[9px] leading-snug text-[var(--aether-text-3)]">
+                Interactive live wallpapers for Windows — native GPU shaders and 3D scenes that run alongside Aether.
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => openWallperUrl(WALLPER_RELEASE_URL)}
+                className={settingsSecondaryButtonClass}
+              >
+                <ExternalLink size={12} />
+                Release
+              </button>
+              <button
+                type="button"
+                onClick={() => openWallperUrl(WALLPER_DOWNLOAD_URL)}
+                className={accentButtonClass}
+              >
+                <Download size={12} />
+                Download
+              </button>
+            </div>
+          </div>
+        </div>
+      </SettingsGroup>
+
       <SettingsGroup
         icon={<Download size={13} />}
         title="Optional components"

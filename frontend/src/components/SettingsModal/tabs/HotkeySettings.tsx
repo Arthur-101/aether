@@ -21,6 +21,7 @@ const rows = [
   { label: 'Voice Assistant (Hold)', key: 'toggle_drawer' as const },
   { label: 'Smart Dictation (Hold)', key: 'dictation' as const },
   { label: 'Region to Ask (Hold)', key: 'circle_to_ask' as const },
+  { label: 'Window Screenshot', key: 'window_screenshot' as const },
   { label: 'Context Radial Wheel', key: 'radial_wheel_modifier' as const },
 ];
 
@@ -28,6 +29,7 @@ const DEFAULTS: HotkeysConfig = {
   dictation: 'Ctrl + Win',
   toggle_drawer: 'Ctrl + Space',
   circle_to_ask: 'Ctrl + Shift',
+  window_screenshot: 'Ctrl + Alt + S',
   radial_wheel_modifier: 'shift',
   open_island: 'Alt + Space',
 };
@@ -52,11 +54,11 @@ function humanize(value: string): string {
     .join(' + ');
 }
 
-function displayValue(key: keyof HotkeysConfig, value: string): string {
+function displayValue(key: keyof HotkeysConfig, value: string | undefined): string {
   if (key === 'radial_wheel_modifier') {
     return `Drag + ${humanize(value || 'shift')}`;
   }
-  return humanize(value);
+  return humanize(value ?? DEFAULTS[key] ?? '');
 }
 
 function mainKey(event: KeyboardEvent): string | null {

@@ -1132,3 +1132,131 @@ main {
   height: 0;
   display: none;
 }
+
+/* Standalone Settings window surface: always solid, never overlay glass. */
+html[data-window='settings'],
+html[data-window='settings'] body,
+html[data-window='settings'] #root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  pointer-events: auto;
+  overflow: hidden;
+  background: #0f1218 !important;
+}
+
+html[data-window='settings'][data-theme='light'],
+html[data-window='settings'][data-theme='light'] body,
+html[data-window='settings'][data-theme='light'] #root {
+  background: #f6f7f9 !important;
+}
+
+.settings-window-root {
+  color: var(--glass-text);
+  background: var(--glass-bg);
+
+  --glass-bg: #0f1218;
+  --glass-bg-elevated: #161b25;
+  --settings-sidebar-bg: #131720;
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-border-strong: rgba(255, 255, 255, 0.14);
+  --glass-text: #f3f4f6;
+  --glass-text-muted: #9ca3af;
+  --glass-alpha: 1;
+  --accent-color: #4f8ff7;
+  --accent-secondary: #3b7be0;
+  --accent-gradient: none;
+  --accent-soft: rgba(79, 143, 247, 0.13);
+  --accent-border: rgba(79, 143, 247, 0.34);
+  --aether-grain: 0;
+  --aether-pop: 0;
+
+  /* Map the legacy tab tokens onto the fixed Settings palette. */
+  --aether-text-1: var(--glass-text);
+  --aether-text-2: var(--glass-text);
+  --aether-text-3: var(--glass-text-muted);
+  --aether-text-4: var(--glass-text-muted);
+  --aether-accent: var(--accent-color);
+  --aether-accent-text: var(--accent-color);
+  --aether-accent-secondary: var(--accent-secondary);
+  --aether-accent-gradient: none;
+  --aether-accent-contrast: #ffffff;
+  --aether-line: var(--glass-border);
+  --aether-line-soft: var(--glass-border);
+  --aether-line-strong: var(--glass-border-strong);
+  --aether-border: var(--glass-border);
+  --aether-fill: rgba(127, 127, 127, 0.12);
+  --aether-fill-2: rgba(127, 127, 127, 0.18);
+  --aether-fill-3: rgba(127, 127, 127, 0.25);
+  --aether-surface-1: var(--glass-bg-elevated);
+  --aether-surface-2: var(--glass-bg-elevated);
+  --aether-surface-3: var(--glass-bg-elevated);
+  --aether-surface-4: var(--glass-bg-elevated);
+  --aether-surface-5: var(--glass-bg-elevated);
+}
+
+[data-theme='light'] .settings-window-root,
+html[data-window='settings'][data-theme='light'] .settings-window-root {
+  --glass-bg: #f6f7f9;
+  --glass-bg-elevated: #ffffff;
+  --settings-sidebar-bg: #eef1f5;
+  --glass-border: rgba(15, 23, 42, 0.09);
+  --glass-border-strong: rgba(15, 23, 42, 0.16);
+  --glass-text: #111827;
+  --glass-text-muted: #4b5563;
+  --glass-alpha: 1;
+  --accent-color: #2563eb;
+  --accent-secondary: #1d4ed8;
+  --accent-gradient: none;
+  --accent-soft: rgba(37, 99, 235, 0.10);
+  --accent-border: rgba(37, 99, 235, 0.28);
+  --aether-grain: 0;
+  --aether-pop: 0;
+}
+
+.settings-window-root .aether-grain::before {
+  display: none;
+}
+
+.settings-window-root .aether-pop {
+  --pop: 0;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.settings-window-root .accent-fill {
+  background: var(--accent-color);
+  color: #ffffff;
+}
+
+.settings-window-root .accent-fill:hover {
+  background: var(--accent-secondary);
+  filter: none;
+}
+
+.settings-window-root .accent-text {
+  color: var(--accent-color);
+}
+
+.settings-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--glass-border-strong) transparent;
+}
+
+.settings-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.settings-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.settings-scroll::-webkit-scrollbar-thumb {
+  background: var(--glass-border-strong);
+  border-radius: 9999px;
+}
+
+.settings-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--glass-text-muted);
+}

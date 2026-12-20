@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Check,
   Clock3,
+  Frame,
   LayoutGrid,
   Music2,
   Pin,
@@ -12,9 +13,11 @@ import {
 } from 'lucide-react';
 import type { DesktopWidget, WidgetKind } from '../../widgets/types';
 import {
+  MAX_WIDGET_INSTANCES,
   WIDGET_DESCRIPTIONS,
   WIDGET_KINDS,
   WIDGET_LABELS,
+  widgetInstanceLabel,
 } from '../../widgets/types';
 import { ControlPanel, PanelFooterRow } from './ControlPanel';
 
@@ -30,6 +33,7 @@ const KIND_ICONS: Record<WidgetKind, React.ReactNode> = {
   media: <Music2 size={14} />,
   clock: <Clock3 size={14} />,
   date: <CalendarDays size={14} />,
+  frame: <Frame size={14} />,
 };
 
 /**
@@ -59,9 +63,11 @@ export const WidgetsPanel: React.FC<WidgetsPanelProps> = ({
   >
     <div className="flex shrink-0 flex-col gap-1">
       {WIDGET_KINDS.map((kind) => {
-        // One widget of each kind lives on the desktop. The button turns into a
-        // "already there" marker instead of adding a second copy.
-        const placed = widgets.some((widget) => widget.kind === kind);
+        // Each kind has its own cap: one for media, clock and date, four for
+        // frames. At the cap the button becomes an "already there" marker.
+        const count = widgets.filter((widget) => widget.kind === kind).length;
+        const max = MAX_WIDGET_INSTANCES[kind];
+        const placed = count >= max;
         return (
           <div
             key={kind}
@@ -75,7 +81,11 @@ export const WidgetsPanel: React.FC<WidgetsPanelProps> = ({
                 {WIDGET_LABELS[kind]}
               </span>
               <span className="block truncate text-[8.5px] text-[var(--aether-text-3)]">
-                {placed ? 'Already on the desktop' : WIDGET_DESCRIPTIONS[kind]}
+                {count > 0
+                  ? max > 1
+                    ? `${count}/${max} placed`
+                    : 'Already on the desktop'
+                  : WIDGET_DESCRIPTIONS[kind]}
               </span>
             </span>
             <button
@@ -84,13 +94,17 @@ export const WidgetsPanel: React.FC<WidgetsPanelProps> = ({
               disabled={placed}
               aria-label={
                 placed
-                  ? `${WIDGET_LABELS[kind]} is already on the desktop`
+                  ? `${WIDGET_LABELS[kind]} limit reached`
                   : `Add ${WIDGET_LABELS[kind]} to the desktop`
               }
               title={
                 placed
-                  ? `${WIDGET_LABELS[kind]} is already on the desktop — remove it below to add it again`
-                  : `Add ${WIDGET_LABELS[kind]} to the desktop`
+                  ? max > 1
+                    ? `All ${max} ${WIDGET_LABELS[kind].toLowerCase()} slots are taken`
+                    : `${WIDGET_LABELS[kind]} is already on the desktop — remove it below to add it again`
+                  : max > 1 && count > 0
+                    ? `Add another ${WIDGET_LABELS[kind].toLowerCase()} (${count}/${max})`
+                    : `Add ${WIDGET_LABELS[kind]} to the desktop`
               }
               className={`accent-fill flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition ${
                 placed ? 'cursor-default opacity-45' : 'hover:brightness-110'
@@ -114,7 +128,7 @@ export const WidgetsPanel: React.FC<WidgetsPanelProps> = ({
               {KIND_ICONS[widget.kind]}
             </span>
             <span className="min-w-0 flex-1 truncate text-[9.5px] text-[var(--aether-text-2)]">
-              {WIDGET_LABELS[widget.kind]}
+              {widgetInstanceLabel(widget, widgets)}
             </span>
             <button
               type="button"

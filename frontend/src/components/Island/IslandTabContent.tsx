@@ -6,6 +6,7 @@ import { ClockTasksTab } from './ClockTasksTab';
 import { IslandControls } from './IslandControls';
 import { PowerTab } from './PowerTab';
 import { QuickChat } from './QuickChat';
+import { ShelfTab } from './ShelfTab';
 import { StatsTab } from './StatsTab';
 import { WallpaperTab } from './WallpaperTab';
 
@@ -69,6 +70,8 @@ export const IslandTabContent: React.FC<IslandTabContentProps> = ({
   }
 
   if (tab === 'wallpaper') return <WallpaperTab {...wallpaper} />;
+
+  if (tab === 'shelf') return <ShelfTab />;
 
   return <PowerTab {...power} />;
 };

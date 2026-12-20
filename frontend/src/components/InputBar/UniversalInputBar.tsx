@@ -1,10 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Camera, CornerDownLeft, ImageIcon, Sparkles, X } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  CornerDownLeft,
+  Download,
+  FolderOpen,
+  ImageIcon,
+  Loader2,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { AppearanceConfig, AttachmentItem, ChatTurn, SpeedTestResult, SystemStats } from '../../types/ipc';
 import type { SettingsTab } from '../SettingsModal/SettingsModal';
 import type { CurrencyRates } from '../../lib/currency';
 import { fetchCurrencyRates } from '../../lib/currency';
+import { pickNativePath } from '../../lib/system';
+import { placementBesideSettings } from '../../lib/externalWindows';
 import { convertCurrency, formatMoney } from '../Island/currencyConvert';
 import { evaluateExpression, formatNumber } from '../Island/calculatorMath';
 import { formatStopwatch, formatTimer } from '../Island/clockFormat';
@@ -22,11 +34,16 @@ export interface UniversalInputBarProps {
   /** Island appearance: the panel borrows the island's opacity, grain and pop. */
   appearance: AppearanceConfig;
   defaultCurrency: string;
+  downloadsDirectory?: string;
   /** Files already attached to the session; the next prompt uses them. */
   attachments?: AttachmentItem[];
   onDetachAttachment?: (filePath: string) => void;
   /** Hides the overlay, grabs the screen under the cursor, attaches the PNG. */
   onScreenshot?: () => void;
+  /** Opens the Region to Ask selector; the captured PNG lands in this bar. */
+  onRegionToAsk?: () => void;
+  /** Opens the window screenshot picker; Ctrl+S in the bar triggers it. */
+  onOpenWindowPicker?: () => void;
   /** Bumped when that capture finishes, so the bar takes keyboard focus back. */
   screenshotAt?: number;
   clockTools: ClockTools;
@@ -55,6 +72,40 @@ interface PanelRow {
   /** 0..100, drawn as a bar under the value. */
   progress?: number;
   error?: boolean;
+}
+
+type DownloadFormat = 'auto' | 'video' | 'audio';
+
+interface DownloadJob {
+  id: string;
+  url: string;
+  destination: string;
+  format: DownloadFormat;
+  status: 'queued' | 'downloading' | 'done' | 'error' | 'cancelled';
+  progress: number;
+  file_path: string | null;
+  file_name: string | null;
+  engine: 'direct' | 'ytdlp';
+  error: string | null;
+  added_to_shelf: boolean;
+}
+
+const DOWNLOAD_FORMATS: { value: DownloadFormat; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'video', label: 'MP4' },
+  { value: 'audio', label: 'MP3' },
+];
+
+const API_BASE = 'http://127.0.0.1:8765';
+
+async function downloadApiError(response: Response): Promise<string> {
+  try {
+    const data = await response.json();
+    if (typeof data?.detail === 'string' && data.detail) return data.detail;
+  } catch {
+    // Keep the status message when the error body is not JSON.
+  }
+  return `Download request failed (${response.status})`;
 }
 
 /** What the currency line shows, kept separate from the command rows. */
@@ -152,9 +203,12 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   open,
   appearance,
   defaultCurrency,
+  downloadsDirectory = '',
   attachments = [],
   onDetachAttachment,
   onScreenshot,
+  onRegionToAsk,
+  onOpenWindowPicker,
   screenshotAt = 0,
   clockTools,
   systemStats,
@@ -180,8 +234,17 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     null
   );
   const [rates, setRates] = useState<CurrencyRates | null>(null);
+  const [downloadFormat, setDownloadFormat] = useState<DownloadFormat>('auto');
+  const [downloadLink, setDownloadLink] = useState('');
+  const [downloadFolder, setDownloadFolder] = useState('');
+  const [downloadJob, setDownloadJob] = useState<DownloadJob | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloadStarting, setDownloadStarting] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const downloadsDirRef = useRef(downloadsDirectory);
+  downloadsDirRef.current = downloadsDirectory;
+  const completedDownloadRef = useRef<string | null>(null);
 
   const parsed = useMemo(() => parseInputBar(text), [text]);
 
@@ -192,6 +255,15 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     setRan(null);
     setSubmitted(null);
     setHighlight(0);
+    setDownloadFormat('auto');
+    setDownloadLink('');
+    setDownloadError(null);
+    setDownloadStarting(false);
+    setDownloadJob((current) =>
+      current && (current.status === 'queued' || current.status === 'downloading')
+        ? current
+        : null
+    );
     const frame = requestAnimationFrame(() => {
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -255,7 +327,57 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     !submitted &&
     (parsed.kind === 'math' ||
       parsed.kind === 'currency' ||
-      parsed.kind === 'unit');
+      parsed.kind === 'unit' ||
+      parsed.kind === 'url');
+
+  const downloadArg =
+    parsed.kind === 'command' && parsed.name === 'download' ? parsed.arg : null;
+
+  // Keep the inline /download fields in step with the typed command tokens.
+  useEffect(() => {
+    if (downloadArg === null) return;
+    const trimmed = downloadArg.trim();
+    const first = trimmed ? trimmed.split(/\s+/)[0] : '';
+    const rest = trimmed.slice(first.length).trim();
+    setDownloadLink(first);
+    setDownloadFolder(rest || downloadsDirRef.current || '');
+  }, [downloadArg]);
+
+  const activeDownload =
+    downloadJob && (downloadJob.status === 'queued' || downloadJob.status === 'downloading')
+      ? downloadJob
+      : null;
+  const activeDownloadId = activeDownload?.id ?? null;
+  const downloadPct = activeDownload
+    ? Math.max(0, Math.min(100, Math.round(activeDownload.progress ?? 0)))
+    : 0;
+
+  useEffect(() => {
+    if (!activeDownloadId) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      fetch(`${API_BASE}/api/downloads/${activeDownloadId}`)
+        .then((response) => {
+          if (!response.ok) throw new Error(`Download request failed (${response.status})`);
+          return response.json() as Promise<DownloadJob>;
+        })
+        .then((data) => {
+          if (!cancelled) setDownloadJob(data);
+        })
+        .catch(() => undefined);
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeDownloadId]);
+
+  useEffect(() => {
+    if (!downloadJob || downloadJob.status !== 'done') return;
+    if (completedDownloadRef.current === downloadJob.id) return;
+    completedDownloadRef.current = downloadJob.id;
+    window.dispatchEvent(new Event('aether:shelf-updated'));
+  }, [downloadJob]);
 
   // Keyboard selection must stay on screen: the list is taller than the popup.
   useEffect(() => {
@@ -451,9 +573,52 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     }
   }, [ran, clockTools, systemStats, speedTest]);
 
+  const startDownload = async (url: string, directory: string | null) => {
+    const trimmed = url.trim();
+    if (!trimmed) {
+      setDownloadError('Paste a link to download.');
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmed)) {
+      setDownloadError('Enter an http:// or https:// link.');
+      return;
+    }
+    if (downloadStarting || activeDownloadId) return;
+    setDownloadStarting(true);
+    setDownloadError(null);
+    try {
+      const response = await fetch(`${API_BASE}/api/downloads/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: trimmed,
+          directory: directory?.trim() || null,
+          format: downloadFormat,
+          add_to_shelf: true,
+        }),
+      });
+      if (!response.ok) throw new Error(await downloadApiError(response));
+      const data = (await response.json()) as { job: DownloadJob };
+      setDownloadJob(data.job);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Could not start the download.'
+      );
+    } finally {
+      setDownloadStarting(false);
+    }
+  };
+
+  const browseDownloadFolder = async () => {
+    const folder = await pickNativePath('directory', 'all', placementBesideSettings());
+    if (folder) setDownloadFolder(folder);
+  };
+
   const runCommand = (name: string, arg: string) => {
     setRan({ name, arg });
     switch (name) {
+      case 'download':
+        return;
       case 'settings':
         onOpenSettings(null);
         onClose();
@@ -554,7 +719,14 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
 
     switch (parsed.kind) {
       case 'command':
+        if (parsed.name === 'download') {
+          void startDownload(downloadLink, downloadFolder.trim() || null);
+          return;
+        }
         runCommand(parsed.name, parsed.arg);
+        return;
+      case 'url':
+        void startDownload(parsed.url, downloadsDirectory.trim() || null);
         return;
       case 'math':
         if (mathValue) {
@@ -583,7 +755,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault();
-      onScreenshot?.();
+      (onOpenWindowPicker ?? onScreenshot)?.();
       return;
     }
     if (event.key === 'Escape') {
@@ -623,7 +795,203 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     setRan(null);
     setSubmitted(null);
     setHighlight(0);
+    setDownloadError(null);
+    setDownloadJob((current) =>
+      current && (current.status === 'queued' || current.status === 'downloading')
+        ? current
+        : null
+    );
   };
+
+  const formatPills = (
+    <div className="flex items-center gap-1" role="group" aria-label="Download format">
+      {DOWNLOAD_FORMATS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={downloadFormat === option.value}
+          onClick={() => setDownloadFormat(option.value)}
+          className={`rounded-md border px-2 py-0.5 text-[9.5px] transition ${
+            downloadFormat === option.value
+              ? 'border-[var(--aether-accent)] bg-[var(--aether-accent)]/12 text-[var(--aether-text-1)]'
+              : 'border-[var(--aether-line)] text-[var(--aether-text-3)] hover:text-[var(--aether-text-1)]'
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const downloadStatusPanel = downloadJob ? (
+    <div className="px-3 pt-2 pb-3">
+      <p className="mb-1.5 px-1 text-[8.5px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
+        Download
+      </p>
+      {downloadJob.status === 'done' ? (
+        <div className="flex items-center gap-2 rounded-xl bg-[var(--aether-fill)] px-3 py-2.5">
+          <Check size={14} className="shrink-0 text-[var(--aether-accent-text)]" />
+          <div className="min-w-0">
+            <p className="text-[11.5px] text-[var(--aether-text-1)]">Saved to Shelf!</p>
+            <p className="truncate text-[9.5px] text-[var(--aether-text-3)]">
+              {downloadJob.file_name || downloadJob.url}
+            </p>
+          </div>
+        </div>
+      ) : downloadJob.status === 'error' ? (
+        <div className="rounded-xl bg-[var(--aether-fill)] px-3 py-2.5">
+          <p className="text-[11px] text-[var(--aether-danger)]">
+            {downloadJob.error || 'Download failed.'}
+          </p>
+        </div>
+      ) : downloadJob.status === 'cancelled' ? (
+        <p className="px-1 text-[10px] text-[var(--aether-text-3)]">Download cancelled.</p>
+      ) : (
+        <div className="rounded-xl bg-[var(--aether-fill)] px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p
+              className="truncate font-mono text-[10.5px] text-[var(--aether-text-1)]"
+              title={downloadJob.url}
+            >
+              {downloadJob.file_name || downloadJob.url}
+            </p>
+            <span className="shrink-0 font-mono text-[10px] text-[var(--aether-text-2)]">
+              {downloadPct}%
+            </span>
+          </div>
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[var(--aether-surface-3)]">
+            <div
+              className="h-full rounded-full bg-[var(--aether-accent)] transition-[width] duration-200"
+              style={{ width: `${downloadPct}%` }}
+            />
+          </div>
+          <p className="mt-1.5 text-[9px] text-[var(--aether-text-3)]">
+            {downloadJob.status === 'queued'
+              ? 'Queued...'
+              : `Downloading ${downloadPct}%...`}
+          </p>
+        </div>
+      )}
+    </div>
+  ) : null;
+
+  const urlDownloadPanel =
+    parsed.kind === 'url' ? (
+      <div className="px-3 pt-2 pb-3">
+        <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+          <p className="text-[8.5px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
+            Download link
+          </p>
+          <span
+            className="flex min-w-0 items-center gap-1 text-[9px] text-[var(--aether-text-3)]"
+            title={downloadsDirectory || 'Downloads'}
+          >
+            <FolderOpen size={10} className="shrink-0" />
+            <span className="truncate">{downloadsDirectory || 'Downloads'}</span>
+          </span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-[var(--aether-fill)] px-3 py-2.5">
+          <Download size={14} className="shrink-0 text-[var(--aether-accent-text)]" />
+          <span
+            className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--aether-text-1)]"
+            title={parsed.url}
+          >
+            {parsed.url}
+          </span>
+          {formatPills}
+        </div>
+        <div className="mt-2 flex items-center justify-between gap-2 px-1">
+          <p className="text-[9px] text-[var(--aether-text-4)]">
+            Enter downloads · Tab asks Aether
+          </p>
+          <button
+            type="button"
+            onClick={() => void startDownload(parsed.url, downloadsDirectory.trim() || null)}
+            disabled={downloadStarting}
+            className="accent-fill flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-60"
+          >
+            {downloadStarting ? (
+              <Loader2 size={11} className="animate-spin" />
+            ) : (
+              <Download size={11} />
+            )}
+            Download
+          </button>
+        </div>
+        {downloadError ? (
+          <p className="mt-1.5 px-1 text-[9.5px] text-[var(--aether-danger)]">{downloadError}</p>
+        ) : null}
+      </div>
+    ) : null;
+
+  const commandDownloadPanel =
+    parsed.kind === 'command' && parsed.name === 'download' ? (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void startDownload(downloadLink, downloadFolder.trim() || null);
+        }}
+        className="px-3 pt-2 pb-3"
+      >
+        <p className="mb-1.5 px-1 text-[8.5px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
+          Download link
+        </p>
+        <div className="flex flex-col gap-1.5 rounded-xl bg-[var(--aether-fill)] p-2.5">
+          <div className="flex items-center gap-1.5">
+            <Download size={12} className="shrink-0 text-[var(--aether-text-3)]" />
+            <input
+              type="text"
+              value={downloadLink}
+              onChange={(event) => setDownloadLink(event.target.value)}
+              placeholder="https://example.com/file.mp4"
+              aria-label="Download link"
+              className="min-w-0 flex-1 rounded-md border border-[var(--aether-line)] bg-transparent px-2 py-1.5 font-mono text-[10.5px] text-[var(--aether-text-1)] outline-none placeholder:text-[var(--aether-text-3)] focus:border-[var(--aether-accent)]"
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <FolderOpen size={12} className="shrink-0 text-[var(--aether-text-3)]" />
+            <input
+              type="text"
+              value={downloadFolder}
+              onChange={(event) => setDownloadFolder(event.target.value)}
+              placeholder={downloadsDirectory || 'Downloads'}
+              aria-label="Download folder"
+              className="min-w-0 flex-1 rounded-md border border-[var(--aether-line)] bg-transparent px-2 py-1.5 font-mono text-[10.5px] text-[var(--aether-text-1)] outline-none placeholder:text-[var(--aether-text-3)] focus:border-[var(--aether-accent)]"
+            />
+            <button
+              type="button"
+              onClick={() => void browseDownloadFolder()}
+              title="Choose download folder"
+              aria-label="Choose download folder"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--aether-line)] text-[var(--aether-text-2)] transition hover:bg-[var(--aether-fill-2)] hover:text-[var(--aether-text-1)]"
+            >
+              <FolderOpen size={12} />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            {formatPills}
+            <button
+              type="submit"
+              disabled={downloadStarting}
+              className="accent-fill flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold transition disabled:cursor-default disabled:opacity-60"
+            >
+              {downloadStarting ? (
+                <Loader2 size={11} className="animate-spin" />
+              ) : (
+                <Download size={11} />
+              )}
+              Download
+            </button>
+          </div>
+        </div>
+        {downloadError ? (
+          <p className="mt-1.5 px-1 text-[9.5px] text-[var(--aether-danger)]">{downloadError}</p>
+        ) : null}
+        <p className="mt-2 px-1 text-[9px] text-[var(--aether-text-4)]">
+          Enter downloads to the chosen folder
+        </p>
+      </form>
+    ) : null;
 
   const panel = showList ? (
     <div
@@ -705,6 +1073,8 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         ) : null}
       </div>
     </Row>
+  ) : downloadStatusPanel ? (
+    downloadStatusPanel
   ) : currencyView ? (
     <div className="px-3 pt-2 pb-3">
       <p className="mb-1.5 px-1 text-[8.5px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
@@ -758,6 +1128,10 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
         Enter copies the answer · Tab asks Aether
       </p>
     </div>
+  ) : urlDownloadPanel ? (
+    urlDownloadPanel
+  ) : commandDownloadPanel ? (
+    commandDownloadPanel
   ) : ranView ? (
     <Row label={ranView.label}>
       <p
@@ -827,9 +1201,9 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
               />
               <button
                 type="button"
-                onClick={() => onScreenshot?.()}
-                title="Screenshot the screen and attach it (Ctrl+S)"
-                aria-label="Screenshot the screen and attach it"
+                onClick={() => (onRegionToAsk ?? onScreenshot)?.()}
+                title="Select region to ask (window list: Ctrl+S)"
+                aria-label="Select region to ask"
                 className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[var(--aether-text-3)] transition hover:bg-[var(--aether-fill-2)] hover:text-[var(--aether-text-1)]"
               >
                 <Camera size={13} />

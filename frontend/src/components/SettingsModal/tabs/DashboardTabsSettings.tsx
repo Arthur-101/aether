@@ -1,16 +1,28 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff } from 'lucide-react';
-import type { DashboardTabId } from '../../../types/ipc';
+import type { AppearanceConfig, DashboardTabId } from '../../../types/ipc';
 import { DASHBOARD_TABS, tabDefinition } from '../../Island/tabRegistry';
+import { settingsSegmentClass } from '../settingsStyles';
+
+type TabLabelMode = NonNullable<AppearanceConfig['dashboard_tab_labels']>;
 
 interface DashboardTabsSettingsProps {
   visible: DashboardTabId[];
+  tabLabels: TabLabelMode;
   onChange: (tabs: DashboardTabId[]) => void;
+  onTabLabelsChange: (tabLabels: TabLabelMode) => void;
 }
+
+const TAB_LABEL_OPTIONS: { id: TabLabelMode; label: string }[] = [
+  { id: 'icon_and_label', label: 'Icon + Name' },
+  { id: 'icon_only', label: 'Icon only' },
+];
 
 export const DashboardTabsSettings: React.FC<DashboardTabsSettingsProps> = ({
   visible,
+  tabLabels,
   onChange,
+  onTabLabelsChange,
 }) => {
   const [dragging, setDragging] = useState<DashboardTabId | null>(null);
   const hidden = DASHBOARD_TABS.map((tab) => tab.id).filter(
@@ -53,6 +65,22 @@ export const DashboardTabsSettings: React.FC<DashboardTabsSettingsProps> = ({
 
   return (
     <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5">
+        {TAB_LABEL_OPTIONS.map((option) => {
+          const active = tabLabels === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onTabLabelsChange(option.id)}
+              className={settingsSegmentClass(active)}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
       <div className="grid grid-cols-2 gap-1.5">
         {[...visible, ...hidden].map((id) => {
           const tab = tabDefinition(id);

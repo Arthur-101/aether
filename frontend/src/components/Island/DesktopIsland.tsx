@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import type {
   AIProviderConfig,
   AppearanceConfig,
@@ -9,6 +11,7 @@ import type {
   ClockConfig,
   DashboardTabId,
   DisplayInfo,
+  DownloadJob,
   HotkeysConfig,
   MediaControlAction,
   MediaJob,
@@ -33,6 +36,7 @@ import type { NotesApi } from '../../types/notes';
 import { pickNativePath } from '../../lib/system';
 import { IslandBody } from './IslandBody';
 import { NotchShell } from './NotchShell';
+import { BoxGulpAnimation, type DropAnimPhase } from './BoxGulpAnimation';
 import { visibleTabIds } from './appearance';
 import { inferenceReadiness } from './inferenceReadiness';
 import { TimeFormatContext } from '../../hooks/useTimeFormat';
@@ -47,9 +51,18 @@ import type { DesktopWidgetsApi } from '../../hooks/useDesktopWidgets';
 import { TAB_WIDTH } from './tabSizes';
 import type { ClockTools } from './useClockTools';
 
+/** Floating drop stage; the overlay window pads it so ripples never clip. */
+const DROP_PILL_WIDTH = 320;
+const DROP_PILL_HEIGHT = 76;
+/** Beat start times in ms at 1.0x; each beat is stretched by 1 / speed. */
+const DROP_BEATS = { swallow: 500, digest: 950, done: 1600, idle: 2700 } as const;
+const DROP_SPEED_MIN = 0.4;
+const DROP_SPEED_MAX = 2;
+
 interface DesktopIslandProps {
   systemStats: SystemStats | null;
   mediaJob: MediaJob | null;
+  downloadJob?: DownloadJob | null;
   speedTest: SpeedTestResult | null;
   onRunSpeedTest: (durationSeconds: number) => void;
   wallpaperState: WallpaperState | null;
@@ -58,6 +71,8 @@ interface DesktopIslandProps {
   onApplyWallpaper: (path: string) => void;
   onSetWallpaperFolder: (folder: string) => void;
   onClearWallpaperRecent: () => void;
+  onStopWallper?: () => void;
+  onOpenWallperUi?: (selectId?: string) => void;
   onPowerAction: (action: PowerAction, confirm?: boolean) => void;
   chatHistory: ChatTurn[];
   chatPending: string | null;
@@ -134,6 +149,12 @@ interface DesktopIslandProps {
   onOpenColorPicker: () => void;
   onSetColor: (hex: string) => void;
   hidden?: boolean;
+  /** A file is being dragged over the overlay. */
+  isDraggingFile?: boolean;
+  /** Timestamp of the latest native file drop, for the gulp reaction. */
+  lastDropAt?: number;
+  /** Where a dropped file lands, so the success copy matches. */
+  dropTarget?: 'shelf' | 'chat';
   autoHideSuspended?: boolean;
   /** A panel that needs the whole monitor is open. */
   overlayFullScreen?: boolean;
@@ -158,6 +179,7 @@ interface DesktopIslandProps {
 export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   systemStats,
   mediaJob,
+  downloadJob,
   speedTest,
   onRunSpeedTest,
   wallpaperState,
@@ -166,6 +188,8 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   onApplyWallpaper,
   onSetWallpaperFolder,
   onClearWallpaperRecent,
+  onStopWallper,
+  onOpenWallperUi,
   onPowerAction,
   chatHistory,
   chatPending,
@@ -240,6 +264,9 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   onOpenColorPicker,
   onSetColor,
   hidden = false,
+  isDraggingFile = false,
+  lastDropAt = 0,
+  dropTarget = 'shelf',
   autoHideSuspended = false,
   overlayFullScreen = false,
   notificationActive = false,
@@ -258,6 +285,7 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   widgets,
 }) => {
   const [activeTab, setActiveTab] = useState<DashboardTabId>('controls');
+  const isFloating = appearance.bar_placement === 'floating';
   const tabs = visibleTabIds(appearance);
   const effectiveTab = tabs.includes(activeTab) ? activeTab : tabs[0] ?? 'controls';
 
@@ -307,8 +335,31 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   const handleFocusWithinChange = useCallback((focused: boolean) => {
     setFocusWithin(focused);
   }, []);
-  // Keep the pill out while a keyboard user is somewhere inside it.
-  const suspendAutoHide = hidden || autoHideSuspended || isExpanded || focusWithin;
+  const reduceMotion = useReducedMotion();
+  // Six-beat drop storyboard: hover is live while dragging; a drop plays the
+  // gulp beats once and returns to idle. Timers exist only during the sequence.
+  const [seqPhase, setSeqPhase] = useState<DropAnimPhase>('idle');
+  const dropSpeed = Math.min(
+    DROP_SPEED_MAX,
+    Math.max(DROP_SPEED_MIN, appearance.drop_anim_speed ?? 1)
+  );
+  useEffect(() => {
+    if (!lastDropAt) return;
+    setSeqPhase('gulp');
+    const timers = [
+      window.setTimeout(() => setSeqPhase('swallow'), DROP_BEATS.swallow / dropSpeed),
+      window.setTimeout(() => setSeqPhase('digest'), DROP_BEATS.digest / dropSpeed),
+      window.setTimeout(() => setSeqPhase('done'), DROP_BEATS.done / dropSpeed),
+      window.setTimeout(() => setSeqPhase('idle'), DROP_BEATS.idle / dropSpeed),
+    ];
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [lastDropAt, dropSpeed]);
+  const fileDropPhase: DropAnimPhase =
+    seqPhase !== 'idle' ? seqPhase : isDraggingFile ? 'hover' : 'idle';
+  // Keep the pill out while a keyboard user is somewhere inside it, and hold it
+  // on screen through the drop reaction so the storyboard is never cut short.
+  const suspendAutoHide =
+    hidden || autoHideSuspended || isExpanded || focusWithin || fileDropPhase !== 'idle';
   const { tucked } = useAutoHidePill({
     // A visible notification is more important than a tucked pill: reveal the
     // pill and hold it out until the notification clears.
@@ -317,18 +368,101 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
     subscribeMouse,
     metrics: shellMetrics,
   });
+  // Keep Windows desktop space reserved for the fixed full bar.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const syncAppBar = () => {
+      if (appearance.bar_style === 'full_bar' && !appearance.auto_hide_pill) {
+        const reserveCss =
+          (appearance.full_bar_height ?? 38) + (isFloating ? 6 : 0);
+        void invoke('set_appbar_reserved', {
+          height: Math.round(reserveCss * (window.devicePixelRatio || 1)),
+        }).catch(() => undefined);
+      } else {
+        void invoke('set_appbar_reserved', { height: 0 }).catch(() => undefined);
+      }
+    };
+    syncAppBar();
+    window.addEventListener('resize', syncAppBar);
+    let resolutionQuery: MediaQueryList | null = null;
+    function onDprChange() {
+      bindDpr();
+      syncAppBar();
+    }
+    function bindDpr() {
+      resolutionQuery?.removeEventListener('change', onDprChange);
+      resolutionQuery = window.matchMedia(
+        `(resolution: ${window.devicePixelRatio || 1}dppx)`
+      );
+      resolutionQuery.addEventListener('change', onDprChange);
+    }
+    bindDpr();
+    return () => {
+      window.removeEventListener('resize', syncAppBar);
+      resolutionQuery?.removeEventListener('change', onDprChange);
+    };
+  }, [
+    appearance.bar_style,
+    appearance.auto_hide_pill,
+    appearance.full_bar_height,
+    isFloating,
+  ]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    return () => {
+      void invoke('set_appbar_reserved', { height: 0 }).catch(() => undefined);
+    };
+  }, []);
+
+  // The collapsed pill swaps its idle readout for the drop storyboard overlay.
+  const showPillDrop =
+    !isExpanded &&
+    !tucked &&
+    fileDropPhase !== 'idle' &&
+    shellMetrics.activeHeight <= 36 + (isFloating ? 6 : 0);
+  const overlayMetrics = useMemo(
+    () =>
+      showPillDrop
+        ? {
+            ...shellMetrics,
+            activeWidth: Math.max(shellMetrics.activeWidth, DROP_PILL_WIDTH),
+            // Tall enough that the padded window clears the ripples too.
+            activeHeight: Math.max(shellMetrics.activeHeight, DROP_PILL_HEIGHT),
+          }
+        : shellMetrics,
+    [showPillDrop, shellMetrics]
+  );
   // Keep the native window wrapped around the idle pill. The returned size is
   // the monitor in CSS pixels, not the window viewport: while idle the window
   // is only a strip, but the peek and expanded layouts must still be measured
   // against the whole screen.
   const overlayScreen = useOverlayBounds({
     fullScreen: overlayFullScreen,
-    metrics: shellMetrics,
+    metrics: overlayMetrics,
     tucked,
     notificationActive,
     notificationHeight,
   });
   const showRevealSensor = tucked && appearance.auto_hide_pill && connected && !suspendAutoHide;
+  const dropCopy =
+    fileDropPhase === 'hover'
+      ? 'Drop file here'
+      : fileDropPhase === 'gulp'
+        ? 'Gulp!'
+        : fileDropPhase === 'swallow'
+          ? 'Swallowed'
+          : fileDropPhase === 'digest'
+            ? 'Saving...'
+            : fileDropPhase === 'done'
+              ? dropTarget === 'chat'
+                ? 'Attached!'
+                : 'Added to Shelf!'
+              : '';
+  const dropCopyTone =
+    fileDropPhase === 'done'
+      ? 'font-semibold text-[var(--aether-text-1)]'
+      : 'font-medium text-[var(--aether-text-2)]';
 
   useEffect(() => {
     if (!askRequest) return;
@@ -391,6 +525,62 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
           hidden ? 'invisible' : ''
         }`}
       >
+        {!tucked && fileDropPhase !== 'idle' && !showPillDrop ? (
+          <BoxGulpAnimation
+            size={22}
+            phase={fileDropPhase}
+            speed={dropSpeed}
+            className="absolute top-[7px] right-full mr-1.5"
+          />
+        ) : null}
+        <AnimatePresence>
+          {showPillDrop ? (
+            <motion.div
+              key="drop-pill"
+              aria-hidden="true"
+              data-drop-pill-phase={fileDropPhase}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: reduceMotion ? 0 : 0.22 } }}
+              transition={{ duration: reduceMotion ? 0 : 0.16, ease: 'easeOut' }}
+              className="notch-surface aether-grain aether-pop pointer-events-none absolute left-1/2 z-[51] flex -translate-x-1/2 items-center gap-3.5 overflow-hidden rounded-[24px] px-5 text-[var(--aether-text-1)]"
+              style={
+                {
+                  top: isFloating ? 6 : 0,
+                  width: DROP_PILL_WIDTH,
+                  height: DROP_PILL_HEIGHT,
+                  '--notch-alpha': appearance.pill_opacity,
+                  '--aether-grain': appearance.pill_grain,
+                  '--aether-pop': appearance.pill_pop,
+                } as React.CSSProperties
+              }
+            >
+              {/* A second copy of the pill gradient hides the idle readout behind it. */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgb(var(--aether-notch-top) / var(--notch-alpha, 0.92)), rgb(var(--aether-notch-bottom) / var(--notch-alpha, 0.92)))',
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[4px] rounded-[20px] border border-dashed border-[var(--aether-accent)]/45"
+              />
+              <BoxGulpAnimation phase={fileDropPhase} size={46} speed={dropSpeed} />
+              <motion.span
+                key={fileDropPhase}
+                initial={reduceMotion ? false : { opacity: 0, y: 2 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: reduceMotion ? 0 : 0.14, ease: 'easeOut' }}
+                className={`relative min-w-0 truncate whitespace-nowrap text-[13px] leading-none tracking-[-0.01em] ${dropCopyTone}`}
+              >
+                {dropCopy}
+              </motion.span>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
         <NotchShell
           isExpanded={isExpanded}
           onExpandedChange={onExpandedChange}
@@ -401,6 +591,7 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
           media={media}
           systemStats={systemStats}
           mediaJob={mediaJob}
+          downloadJob={downloadJob}
           clockTools={clockTools}
           onLaunchApp={onLaunchTaskbarApp}
           onManageApps={onManageTaskbarApps}
@@ -418,6 +609,7 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
           <IslandBody
             tabs={tabs}
             activeTab={effectiveTab}
+            tabLabels={appearance.dashboard_tab_labels}
             onSelectTab={selectTab}
             systemStats={systemStats}
             speedTest={speedTest}
@@ -428,6 +620,8 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
               onApply: onApplyWallpaper,
               onSetFolder: onSetWallpaperFolder,
               onClearRecent: onClearWallpaperRecent,
+              onStopWallper,
+              onOpenWallperUi,
             }}
             power={{
               result: powerResult,

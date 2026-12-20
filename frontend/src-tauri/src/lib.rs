@@ -2,10 +2,12 @@ use std::path::PathBuf;
 
 use tauri::{Manager, PhysicalPosition, PhysicalSize};
 
+mod appbar;
 mod autostart;
 mod backend;
 mod external_window;
 mod overlay;
+mod settings_window;
 mod tray;
 mod widgets;
 
@@ -36,6 +38,7 @@ pub fn run() {
     .plugin(tauri_plugin_updater::Builder::new().build())
     .plugin(tauri_plugin_process::init())
     .invoke_handler(tauri::generate_handler![
+      appbar::set_appbar_reserved,
       autostart::get_autostart,
       autostart::set_autostart,
       external_window::open_external,
@@ -45,6 +48,8 @@ pub fn run() {
       backend::reap_backend_for_update,
       backend::resume_backend_after_failed_update,
       tray::set_tray_visible,
+      settings_window::open_settings_window,
+      settings_window::close_settings_window,
       widgets::sync_widgets,
       widgets::ensure_on_top
     ])
@@ -108,6 +113,7 @@ pub fn run() {
       // flow (for example, the webview crashed): never leave the daemon
       // listening after the overlay is gone.
       if matches!(event, tauri::RunEvent::Exit) {
+        appbar::clear(app);
         backend::stop(app);
       }
     });

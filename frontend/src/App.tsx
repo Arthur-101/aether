@@ -20,10 +20,12 @@ import {
   RegionToAsk,
   type RegionSelection,
 } from './components/RegionToAsk/RegionToAsk';
+import { WindowPickerModal } from './components/RegionToAsk/WindowPickerModal';
 import { ScreenScale } from './components/Island/ScreenScale';
 import { useClockTools } from './components/Island/useClockTools';
 import { UniversalInputBar } from './components/InputBar/UniversalInputBar';
 import { useDesktopWidgets } from './hooks/useDesktopWidgets';
+import type { WidgetAppearanceOverrides } from './widgets/types';
 import { useIslandOnTop } from './hooks/useIslandOnTop';
 import { ColorPickerOverlay } from './components/Island/ColorPickerOverlay';
 import { DEFAULT_COLOR, normalizeHex } from './components/Island/colorUtils';
@@ -47,6 +49,7 @@ import type {
   AIProviderConfig,
   AppearanceConfig,
   ClockConfig,
+  GeneralConfig,
   MediaControlAction,
   TaskbarPinnedApp,
 } from './types/ipc';
@@ -133,6 +136,8 @@ export function App() {
     clockAlert,
     lastWheelResult,
     openInputBarRequest,
+    capturableWindows,
+    openWindowPickerRequest,
     subscribeMouse,
     requestScreenSample,
     sendChatMessage,
@@ -179,6 +184,8 @@ export function App() {
     detachFile,
     captureRegion,
     captureScreen,
+    listWindows,
+    captureWindow,
     deleteSession,
     toggleThinking,
     saveConfig,
@@ -202,6 +209,8 @@ export function App() {
     applyWallpaper,
     setWallpaperFolder,
     clearWallpaperRecent,
+    stopWallper,
+    openWallperUi,
     runPowerAction,
     openSettingsPage,
     closeRadialWheel,
@@ -212,6 +221,7 @@ export function App() {
     clearWheelResult,
     mediaJobs,
     activeMediaJob,
+    activeDownload,
     submitMediaJob,
     cancelMediaJob,
   } = useBackendSocket();
@@ -256,6 +266,27 @@ export function App() {
       void invoke('restore_foreground_window').catch(() => undefined);
     }
   }, []);
+  // Region to Ask opened from the input bar: the bar steps aside for the
+  // selector, and the PNG it captures lands back in the bar, not Quick Chat.
+  const [localRegionOpen, setLocalRegionOpen] = useState(false);
+  const reopenInputBarAfterRegion = useRef<'armed' | 'capturing' | null>(null);
+  const handleInputBarRegion = useCallback(() => {
+    reopenInputBarAfterRegion.current = 'armed';
+    setInputBarOpen(false);
+    setLocalRegionOpen(true);
+  }, []);
+  const [windowPickerOpen, setWindowPickerOpen] = useState(false);
+  const reopenInputBarAfterWindowPicker = useRef<'armed' | 'capturing' | null>(null);
+  const handleOpenWindowPicker = useCallback(
+    (fromInputBar: boolean) => {
+      reopenInputBarAfterWindowPicker.current = fromInputBar ? 'armed' : null;
+      setInputBarOpen(false);
+      setIsIslandExpanded(false);
+      listWindows();
+      setWindowPickerOpen(true);
+    },
+    [listWindows]
+  );
   const [askRequest, setAskRequest] = useState<{ id: number; filePath: string } | null>(null);
   const [pendingWhatsNew, setPendingWhatsNew] = useState<string | null>(null);
   const whatsNewRead = useRef(false);
@@ -347,6 +378,15 @@ export function App() {
     void showMainWindow();
   }, [isRegionOpen, showMainWindow]);
 
+  // The Window Screenshot global hotkey also works while hidden in the tray.
+  useEffect(() => {
+    if (!openWindowPickerRequest) return;
+    void (async () => {
+      await showMainWindow();
+      handleOpenWindowPicker(false);
+    })();
+  }, [openWindowPickerRequest, handleOpenWindowPicker, showMainWindow]);
+
   // Keep the OS integrations in sync with the saved General settings. The
   // signature guard avoids rewriting the registry when unrelated config
   // sections change.
@@ -374,6 +414,13 @@ export function App() {
   );
 
   const showSettings = useCallback((tab: SettingsTab | null) => {
+    if (isTauri()) {
+      setIsIslandExpanded(false);
+      void invoke('open_settings_window', { tab: tab ?? null }).catch((error) =>
+        console.error('Could not open settings window:', error)
+      );
+      return;
+    }
     if (!settingsOpenRef.current) {
       islandExpandedBeforeSettings.current = islandExpandedRef.current;
       settingsOpenRef.current = true;
@@ -505,6 +552,28 @@ export function App() {
     [attachFile, closeRadialWheel]
   );
 
+  // A dropped file lands on the Shelf by default. The ref keeps the drop
+  // listener stable while still following the saved General setting.
+  const dropTargetRef = useRef<NonNullable<GeneralConfig['drop_target']>>('shelf');
+  dropTargetRef.current = config?.general?.drop_target ?? 'shelf';
+
+  const handleDroppedFile = useCallback(
+    (filePath: string) => {
+      if (dropTargetRef.current === 'chat') {
+        handleAskFile(filePath);
+        return;
+      }
+      void fetch('http://127.0.0.1:8765/api/shelf/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: [filePath] }),
+      })
+        .then(() => window.dispatchEvent(new Event('aether:shelf-updated')))
+        .catch((error) => console.warn('Could not add the dropped file to the shelf:', error));
+    },
+    [handleAskFile]
+  );
+
   const handleStartCompress = useCallback(
     (quality: number, targetMb: number | null) => {
       if (!mediaDialog || mediaDialog.jobId) return;
@@ -548,6 +617,9 @@ export function App() {
    */
   const handleRegionCapture = useCallback(
     async (bbox: RegionSelection) => {
+      if (reopenInputBarAfterRegion.current === 'armed') {
+        reopenInputBarAfterRegion.current = 'capturing';
+      }
       closeRegion();
       setIsIslandExpanded(false);
       const appWindow = getCurrentWindow();
@@ -605,7 +677,67 @@ export function App() {
   useEffect(() => {
     if (!screenshotAt) return;
     void showMainWindow();
+    if (reopenInputBarAfterWindowPicker.current === 'capturing') {
+      reopenInputBarAfterWindowPicker.current = null;
+      setInputBarOpen(true);
+    }
   }, [screenshotAt, showMainWindow]);
+
+  /**
+   * A window picked from the picker. PrintWindow captures background windows
+   * directly, but hiding Aether briefly keeps the mss fallback from baking the
+   * overlay into the shot.
+   */
+  const handleSelectWindow = useCallback(
+    async (hwnd: number) => {
+      setWindowPickerOpen(false);
+      if (isTauri()) {
+        try {
+          await getCurrentWindow().hide();
+          await new Promise((resolve) => window.setTimeout(resolve, 140));
+        } catch (error) {
+          console.warn('Could not hide the overlay before the window capture:', error);
+        }
+      }
+      if (reopenInputBarAfterWindowPicker.current === 'armed') {
+        reopenInputBarAfterWindowPicker.current = 'capturing';
+      }
+      captureWindow(hwnd);
+    },
+    [captureWindow]
+  );
+
+  const handleSelectFullScreenFromPicker = useCallback(() => {
+    setWindowPickerOpen(false);
+    if (reopenInputBarAfterWindowPicker.current === 'armed') {
+      reopenInputBarAfterWindowPicker.current = 'capturing';
+    }
+    void handleScreenshot();
+  }, [handleScreenshot]);
+
+  const handleWindowPickerClose = useCallback(() => {
+    setWindowPickerOpen(false);
+    if (reopenInputBarAfterWindowPicker.current !== 'armed') return;
+    reopenInputBarAfterWindowPicker.current = null;
+    void showMainWindow();
+    setInputBarOpen(true);
+  }, [showMainWindow]);
+
+  /**
+   * Esc or the close button on the region selector. Only a cancel from the
+   * input bar reopens it; a capture has already switched the ref to
+   * 'capturing' and reopens the bar when the PNG arrives.
+   */
+  const handleRegionClose = useCallback(() => {
+    setLocalRegionOpen(false);
+    closeRegion();
+    // 'capturing' is left alone: this same close also runs right after a
+    // successful selection, and the PNG effect owns the ref from there.
+    if (reopenInputBarAfterRegion.current !== 'armed') return;
+    reopenInputBarAfterRegion.current = null;
+    void showMainWindow();
+    setInputBarOpen(true);
+  }, [closeRegion, showMainWindow]);
 
   useEffect(() => {
     if (!regionCapture) return;
@@ -614,6 +746,11 @@ export function App() {
       regionRestoreTimer.current = null;
     }
     void showMainWindow();
+    if (reopenInputBarAfterRegion.current === 'capturing') {
+      reopenInputBarAfterRegion.current = null;
+      setInputBarOpen(true);
+      return;
+    }
     // The daemon already attached the image; only the Quick Chat focus request
     // is needed here.
     setAskRequest({ id: regionCapture.id, filePath: regionCapture.filePath });
@@ -626,6 +763,10 @@ export function App() {
       regionRestoreTimer.current = null;
     }
     void showMainWindow();
+    // A failed capture from the bar must not leave the bar closed behind it.
+    if (reopenInputBarAfterRegion.current !== 'capturing') return;
+    reopenInputBarAfterRegion.current = null;
+    setInputBarOpen(true);
   }, [regionCaptureError, showMainWindow]);
 
   const openScale = useCallback((unit: ScaleUnit) => {
@@ -675,7 +816,10 @@ export function App() {
     clearClockEvent();
   }, [clockAlert, createTask, clearClockEvent]);
 
-  useTauriFileDrop(handleAskFile, radialWheel?.file_path ?? null);
+  const { isDraggingFile, lastDropAt } = useTauriFileDrop(
+    handleDroppedFile,
+    radialWheel?.file_path ?? null
+  );
 
   useEffect(() => {
     if (configError) {
@@ -761,6 +905,64 @@ export function App() {
     onMediaControl: handleMediaControl,
   });
 
+  const desktopWidgetsRef = useRef(desktopWidgets);
+  useEffect(() => {
+    desktopWidgetsRef.current = desktopWidgets;
+  }, [desktopWidgets]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+    const track = (pending: Promise<() => void>) => {
+      void pending
+        .then((stop) => {
+          if (disposed) stop();
+          else unlisteners.push(stop);
+        })
+        .catch(() => undefined);
+    };
+
+    track(
+      listen<AppearanceConfig | null>('aether:appearance-preview', (event) => {
+        if (!disposed) setPreviewAppearance(event.payload ?? null);
+      })
+    );
+
+    track(
+      listen<{
+        action?: string;
+        id?: string;
+        patch?: WidgetAppearanceOverrides;
+        value?: boolean;
+      }>('aether:widget-action', (event) => {
+        if (disposed) return;
+        const payload = event.payload;
+        if (!payload?.action) return;
+        const api = desktopWidgetsRef.current;
+        if (payload.action === 'appearance' && payload.id && payload.patch) {
+          api.setWidgetAppearance(payload.id, payload.patch);
+        } else if (payload.action === 'reset' && payload.id) {
+          api.resetWidgetAppearance(payload.id);
+        } else if (payload.action === 'resetAll') {
+          api.widgets.forEach((w) => api.resetWidgetAppearance(w.id));
+        } else if (payload.action === 'pin' && payload.id) {
+          const target = api.widgets.find((w) => w.id === payload.id);
+          const nextValue =
+            typeof payload.value === 'boolean'
+              ? payload.value
+              : !(target?.always_on_top ?? false);
+          api.setWidgetAlwaysOnTop(payload.id, nextValue);
+        }
+      })
+    );
+
+    return () => {
+      disposed = true;
+      unlisteners.forEach((stop) => stop());
+    };
+  }, []);
+
   // Re-asserts the island's topmost-band placement every few seconds, since
   // activating another topmost window re-orders within the band and can bury
   // everything.
@@ -788,7 +990,9 @@ export function App() {
     inputBarOpen ||
     Boolean(scaleUnit) ||
     isPickingColor ||
-    isRegionOpen;
+    isRegionOpen ||
+    localRegionOpen ||
+    windowPickerOpen;
 
   return (
     <main
@@ -804,6 +1008,7 @@ export function App() {
       <DesktopIsland
         systemStats={systemStats}
         mediaJob={activeMediaJob}
+        downloadJob={activeDownload}
         speedTest={speedTest}
         onRunSpeedTest={runSpeedTest}
         wallpaperState={wallpaperState}
@@ -812,6 +1017,8 @@ export function App() {
         onApplyWallpaper={applyWallpaper}
         onSetWallpaperFolder={setWallpaperFolder}
         onClearWallpaperRecent={clearWallpaperRecent}
+        onStopWallper={stopWallper}
+        onOpenWallperUi={openWallperUi}
         onPowerAction={runPowerAction}
         chatHistory={chatHistory}
         chatPending={chatPending}
@@ -886,6 +1093,9 @@ export function App() {
         onOpenColorPicker={openColorPicker}
         onSetColor={setColor}
         hidden={isPickingColor}
+        isDraggingFile={isDraggingFile}
+        lastDropAt={lastDropAt}
+        dropTarget={config?.general?.drop_target ?? 'shelf'}
         autoHideSuspended={isSettingsOpen}
         overlayFullScreen={overlayFullScreen}
         notificationActive={notificationsActive}
@@ -967,9 +1177,12 @@ export function App() {
         open={inputBarOpen}
         appearance={liveAppearance}
         defaultCurrency={config?.general?.default_currency || 'USD'}
+        downloadsDirectory={config?.storage?.downloads_directory || ''}
         attachments={attachments}
         onDetachAttachment={detachFile}
         onScreenshot={handleScreenshot}
+        onRegionToAsk={handleInputBarRegion}
+        onOpenWindowPicker={() => handleOpenWindowPicker(true)}
         screenshotAt={screenshotAt}
         clockTools={clockTools}
         systemStats={systemStats}
@@ -1031,12 +1244,24 @@ export function App() {
       />
 
       <RegionToAsk
-        isOpen={isRegionOpen}
+        isOpen={isRegionOpen || localRegionOpen}
         onCapture={(bbox) => {
           void handleRegionCapture(bbox);
         }}
-        onClose={closeRegion}
+        onClose={handleRegionClose}
       />
+
+      {windowPickerOpen ? (
+        <WindowPickerModal
+          windows={capturableWindows}
+          onSelectWindow={(hwnd) => {
+            void handleSelectWindow(hwnd);
+          }}
+          onSelectFullScreen={handleSelectFullScreenFromPicker}
+          onClose={handleWindowPickerClose}
+          onRefresh={listWindows}
+        />
+      ) : null}
 
       {scaleUnit ? (
         <ScreenScale

@@ -17,6 +17,7 @@ import {
   settingsLabelClass,
   settingsMonoInputClass,
   settingsRowClass,
+  settingsSegmentClass,
 } from '../settingsStyles';
 
 interface GeneralSettingsProps {
@@ -29,6 +30,11 @@ interface GeneralSettingsProps {
 }
 
 const MAX_IDLE_MINUTES = 24 * 60;
+
+const DROP_TARGET_OPTIONS: { id: 'shelf' | 'chat'; label: string }[] = [
+  { id: 'shelf', label: 'Shelf' },
+  { id: 'chat', label: 'Quick Chat' },
+];
 
 const IdleMinutesRow: React.FC<{
   id: string;
@@ -173,6 +179,27 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
             onAppearanceChange({ close_on_outside_click })
           }
         />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11px] text-[var(--aether-text-2)]">
+            Dropped files go to
+          </span>
+          <div className="grid grid-cols-2 gap-1.5">
+            {DROP_TARGET_OPTIONS.map((option) => {
+              const active = (general.drop_target ?? 'shelf') === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChange({ drop_target: option.id })}
+                  className={`${settingsSegmentClass(active)} font-medium`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup

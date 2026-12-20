@@ -29,11 +29,30 @@ export type DashboardTabId =
   | 'clock'
   | 'stats'
   | 'notes'
+  | 'shelf'
   | 'wallpaper'
   | 'power';
 
+export type BarStyle = 'notch' | 'full_bar';
+export type BarPlacement = 'attached' | 'floating';
+export type ActiveWindowMode = 'icon_and_name' | 'icon_only';
+
+export interface ActiveWindowInfo {
+  hwnd: number;
+  title: string;
+  app_name: string;
+  icon: string | null;
+}
+
 export interface AppearanceConfig {
   dashboard_tabs: DashboardTabId[];
+  dashboard_tab_labels?: 'icon_and_label' | 'icon_only';
+  bar_style?: BarStyle;
+  bar_placement?: BarPlacement;
+  full_bar_show_active_window?: boolean;
+  full_bar_active_window_mode?: ActiveWindowMode;
+  full_bar_stack_taskbar?: boolean;
+  full_bar_height?: number;
   theme_mode: ThemeMode;
   glow_style: GlowStyle;
   glow_color: GlowColor;
@@ -72,6 +91,8 @@ export interface AppearanceConfig {
   pill_show_gpu: boolean;
   pill_show_ram: boolean;
   time_format: TimeFormat;
+  /** Playback rate of the drag-and-drop gulp animation, 0.5x to 2.0x. */
+  drop_anim_speed?: number;
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -112,6 +133,9 @@ export interface WallpaperItem {
   thumbnail: string;
   modified: number;
   is_current: boolean;
+  id?: string;
+  source?: 'static' | 'wallper';
+  wallpaper_type?: string;
 }
 
 export interface WallpaperState {
@@ -122,6 +146,11 @@ export interface WallpaperState {
   folder_path: string;
   available: boolean;
   message: string;
+  wallper?: WallpaperItem[];
+  wallper_installed?: boolean;
+  wallper_running?: boolean;
+  wallper_active_id?: string;
+  wallper_paused?: boolean;
 }
 
 export type PowerAction = 'lock' | 'sleep' | 'restart' | 'shutdown';
@@ -416,6 +445,25 @@ export interface MediaJob {
   result?: string | null;
 }
 
+export type DownloadJobStatus = 'queued' | 'downloading' | 'done' | 'error' | 'cancelled';
+
+/** One link download job from the backend's download API. */
+export interface DownloadJob {
+  id: string;
+  url: string;
+  destination: string;
+  format: string;
+  status: DownloadJobStatus;
+  /** 0..100, unlike MediaJob.progress which is 0..1. */
+  progress: number;
+  file_path: string | null;
+  file_name: string | null;
+  engine: 'direct' | 'ytdlp';
+  error: string | null;
+  added_to_shelf: boolean;
+  created_at: number;
+}
+
 /** Approximate result of a compression, from a real sample encode. */
 export interface MediaEstimate {
   kind: 'image' | 'video' | 'audio' | 'pdf';
@@ -555,6 +603,7 @@ export interface HotkeysConfig {
   radial_wheel_modifier: string;
   toggle_drawer: string;
   open_island: string;
+  window_screenshot?: string;
 }
 
 export interface GeneralConfig {
@@ -564,11 +613,23 @@ export interface GeneralConfig {
   show_tray_icon: boolean;
   /** Target for the universal input bar's shorthand conversions (`$1`). */
   default_currency: string;
+  /** Where files dropped on the pill go: the Shelf tray or Quick Chat. */
+  drop_target?: 'shelf' | 'chat';
 }
 
 export interface RegionCapture {
   id: number;
   filePath: string;
+  width: number;
+  height: number;
+}
+
+export interface CapturableWindow {
+  hwnd: number;
+  title: string;
+  app_name: string;
+  x: number;
+  y: number;
   width: number;
   height: number;
 }
@@ -694,6 +755,7 @@ export interface AppConfig {
     auto_session_timeout_minutes?: number;
     notes_directory?: string;
     notes_theme?: string;
+    downloads_directory?: string;
     /** Root folder for optional component packs; empty means the default. */
     components_directory?: string;
   };
@@ -728,6 +790,8 @@ export type OutgoingEvent =
       type: 'CAPTURE_SCREEN';
       payload: Record<string, never>;
     }
+  | { type: 'LIST_WINDOWS'; payload: Record<string, never> }
+  | { type: 'CAPTURE_WINDOW'; payload: { hwnd: number } }
   | { type: 'LIST_SESSIONS'; payload: Record<string, never> }
   | {
       type: 'SET_SESSION_PIN';
@@ -809,7 +873,10 @@ export type OutgoingEvent =
   | { type: 'SET_AUDIO_DEVICE'; payload: { device_id: string } }
   | { type: 'GET_DISPLAY_INFO'; payload: Record<string, never> }
   | { type: 'GET_WALLPAPER_STATE'; payload: Record<string, never> }
-  | { type: 'SET_WALLPAPER'; payload: { path: string } }
+  | { type: 'SET_WALLPAPER'; payload: { path: string; source?: 'static' | 'wallper' } }
+  | { type: 'APPLY_WALLPER'; payload: { id: string } }
+  | { type: 'STOP_WALLPER'; payload: Record<string, never> }
+  | { type: 'OPEN_WALLPER_UI'; payload: { select_id?: string } }
   | { type: 'CLEAR_WALLPAPER_HISTORY'; payload: Record<string, never> }
   | {
       type: 'POWER_ACTION';

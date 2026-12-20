@@ -221,6 +221,7 @@ def get_default_config() -> Dict[str, Any]:
             "radial_wheel_modifier": "shift",
             "toggle_drawer": "<ctrl>+<space>",
             "open_island": "<alt>+<space>",
+            "window_screenshot": "<ctrl>+<alt>+s",
         },
         "storage": {
             "export_directory": "SAME_AS_SOURCE",
@@ -228,6 +229,7 @@ def get_default_config() -> Dict[str, Any]:
             "notes_directory": "",
             "notes_theme": "default",
             "components_directory": "",
+            "downloads_directory": "",
         },
         "appearance": default_appearance(),
         "clock": default_clock(),

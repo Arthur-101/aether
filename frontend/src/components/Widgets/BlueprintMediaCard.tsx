@@ -61,9 +61,6 @@ const BlueprintArtwork: React.FC<{ src: string | null }> = ({ src }) => {
         aria-hidden
         className="pointer-events-none absolute inset-1 border border-[rgba(220,240,255,0.18)]"
       />
-      <span className="absolute bottom-1 left-1 bg-[rgba(9,24,40,0.74)] px-0.5 font-mono text-[6px] uppercase tracking-[0.16em] text-[var(--aether-text-2)]">
-        Art / 01
-      </span>
       <span
         aria-hidden
         className="absolute right-1 top-1 h-1 w-1 border border-[var(--aether-accent)]"
@@ -98,7 +95,9 @@ export const BlueprintMediaCard: React.FC<BlueprintMediaCardProps> = ({
       session.album?.trim() ||
       session.source_label?.trim() ||
       'Unknown artist'
-    : 'Play Spotify or browser audio';
+    : null;
+  const album = session?.album?.trim();
+  const source = session?.source_label?.trim();
   const duration = session?.duration_seconds ?? 0;
   const progress = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
   const canToggle = Boolean(
@@ -107,11 +106,7 @@ export const BlueprintMediaCard: React.FC<BlueprintMediaCardProps> = ({
 
   return (
     <div className="flex h-full w-full flex-col px-3.5 pb-3 pt-2.5">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--aether-line)] pb-1 pr-14">
-        <span className="flex items-center gap-1.5 font-mono text-[7.5px] font-semibold uppercase tracking-[0.22em] text-[var(--aether-text-2)]">
-          <span className="h-1 w-1 bg-[var(--aether-accent)]" />
-          Audio in
-        </span>
+      <div className="flex items-center justify-end gap-2 border-b border-[var(--aether-line)] pb-1 pr-14">
         <span className="min-w-0 truncate font-mono text-[7.5px] uppercase tracking-[0.12em] text-[var(--aether-text-4)]">
           {outputLabel(audioDevices)}
         </span>
@@ -124,29 +119,37 @@ export const BlueprintMediaCard: React.FC<BlueprintMediaCardProps> = ({
         />
 
         <div className="min-w-0 flex-1 pt-0.5">
-          <div className="flex items-center justify-between gap-2 font-mono text-[7px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
-            <span>Track</span>
-            <span>{playing ? 'Live' : session ? 'Hold' : 'Idle'}</span>
-          </div>
           <div
             data-media-title
-            className="mt-0.5 line-clamp-2 font-mono text-[18px] font-semibold leading-[1.08] tracking-[-0.02em] text-[var(--aether-text-1)]"
+            className="line-clamp-2 font-mono text-[18px] font-semibold leading-[1.08] tracking-[-0.02em] text-[var(--aether-text-1)]"
           >
             {title}
           </div>
-          <div className="mt-1 truncate font-mono text-[10px] text-[var(--aether-text-3)]">
-            {subtitle}
-          </div>
-          <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 border-t border-[var(--aether-line-soft)] pt-1.5 font-mono text-[7px] uppercase tracking-[0.12em]">
-            <span className="text-[var(--aether-text-4)]">Album</span>
-            <span className="truncate text-[var(--aether-text-3)]">
-              {session?.album?.trim() || (session ? 'Single' : 'No signal')}
-            </span>
-            <span className="text-[var(--aether-text-4)]">Source</span>
-            <span className="truncate text-[var(--aether-text-3)]">
-              {session?.source_label?.trim() || 'Aether desktop'}
-            </span>
-          </div>
+          {subtitle ? (
+            <div className="mt-1 truncate font-mono text-[10px] text-[var(--aether-text-3)]">
+              {subtitle}
+            </div>
+          ) : null}
+          {album || source ? (
+            <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 border-t border-[var(--aether-line-soft)] pt-1.5 font-mono text-[7px] uppercase tracking-[0.12em]">
+              {album ? (
+                <>
+                  <span className="text-[var(--aether-text-4)]">Album</span>
+                  <span className="truncate text-[var(--aether-text-3)]">
+                    {album}
+                  </span>
+                </>
+              ) : null}
+              {source ? (
+                <>
+                  <span className="text-[var(--aether-text-4)]">Source</span>
+                  <span className="truncate text-[var(--aether-text-3)]">
+                    {source}
+                  </span>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -174,10 +177,7 @@ export const BlueprintMediaCard: React.FC<BlueprintMediaCardProps> = ({
           ))}
         </div>
 
-        <div className="mt-1.5 flex items-center justify-between gap-2">
-          <span className="font-mono text-[7px] uppercase tracking-[0.16em] text-[var(--aether-text-4)]">
-            {playing ? 'Transmit' : session ? 'Standby' : 'No signal'}
-          </span>
+        <div className="mt-1.5 flex items-center justify-end gap-2">
           <div className="flex items-center gap-1">
             <button
               type="button"
