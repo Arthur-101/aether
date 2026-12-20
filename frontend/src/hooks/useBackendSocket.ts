@@ -55,6 +55,24 @@ import { useSocketConnection } from './useSocketConnection';
 type MouseSubscriber = (x: number, y: number) => void;
 const EMPTY_STATS: SystemStats = { cpu_percent: 0, ram_percent: 0, disk_percent: 0 };
 
+function mergeStats(prev: SystemStats | null, patch: Partial<SystemStats>): SystemStats {
+  const base = prev ?? EMPTY_STATS;
+  const merged = { ...base, ...patch } as SystemStats;
+  for (const key of [
+    'gpu_percent',
+    'gpu_name',
+    'gpu_vram_gb',
+    'gpu_vram_used_gb',
+    'gpu_vram_total_gb',
+    'gpu_temp_c',
+  ] as const) {
+    if (patch[key] == null && base[key] != null) {
+      (merged as Record<string, unknown>)[key] = base[key];
+    }
+  }
+  return merged;
+}
+
 // The backend bounds a turn at 300 s, so this only fires when the reply itself
 // is lost on the wire (backend restart mid-turn, socket drop).
 const CHAT_REPLY_TIMEOUT_MS = 330_000;
@@ -178,7 +196,7 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
 
     void listen<Partial<SystemStats>>('aether:telemetry', (event) => {
       if (cancelled || !event.payload) return;
-      setSystemStats((prev) => ({ ...(prev ?? EMPTY_STATS), ...event.payload }));
+      setSystemStats((prev) => mergeStats(prev, event.payload));
     })
       .then((fn) => {
         if (cancelled) fn();
@@ -464,32 +482,7 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
           break;
         case 'SYSTEM_STATS':
         case 'SYSTEM_CONTROL_CHANGED':
-          setSystemStats((prev) => {
-            const base = prev ?? EMPTY_STATS;
-            if (!isTauri()) return { ...base, ...payload };
-            // Keep Rust's native gauges authoritative; only merge non-null
-            // GPU values from Python so a stale null never blanks out the bar.
-            const merged = { ...base, ...payload } as SystemStats;
-            if (payload.gpu_percent == null && base.gpu_percent != null) {
-              merged.gpu_percent = base.gpu_percent;
-            }
-            if (payload.gpu_name == null && base.gpu_name != null) {
-              merged.gpu_name = base.gpu_name;
-            }
-            if (payload.gpu_vram_gb == null && base.gpu_vram_gb != null) {
-              merged.gpu_vram_gb = base.gpu_vram_gb;
-            }
-            if (payload.gpu_vram_used_gb == null && base.gpu_vram_used_gb != null) {
-              merged.gpu_vram_used_gb = base.gpu_vram_used_gb;
-            }
-            if (payload.gpu_vram_total_gb == null && base.gpu_vram_total_gb != null) {
-              merged.gpu_vram_total_gb = base.gpu_vram_total_gb;
-            }
-            if (payload.gpu_temp_c == null && base.gpu_temp_c != null) {
-              merged.gpu_temp_c = base.gpu_temp_c;
-            }
-            return merged;
-          });
+          setSystemStats((prev) => mergeStats(prev, payload));
           break;
         case 'WIFI_PROFILES':
           setWifiProfiles((payload.profiles as WifiProfile[] | undefined) || []);
