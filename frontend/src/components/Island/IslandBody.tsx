@@ -6,13 +6,13 @@ import type {
   SystemStats,
 } from '../../types/ipc';
 import type { NotesApi } from '../../types/notes';
-import { ClockTasksTab } from './ClockTasksTab';
+import type { ClockTasksTab } from './ClockTasksTab';
 import { DashboardTabs } from './DashboardTabs';
-import { IslandControls } from './IslandControls';
+import type { IslandControls } from './IslandControls';
 import { IslandTabContent } from './IslandTabContent';
-import { PowerTab } from './PowerTab';
-import { QuickChat } from './QuickChat';
-import { WallpaperTab } from './WallpaperTab';
+import type { PowerTab } from './PowerTab';
+import type { QuickChat } from './QuickChat';
+import type { WallpaperTab } from './WallpaperTab';
 
 interface IslandBodyProps {
   tabs: DashboardTabId[];

@@ -1,15 +1,36 @@
 import React from 'react';
 import type { DashboardTabId, SpeedTestResult, SystemStats } from '../../types/ipc';
 import type { NotesApi } from '../../types/notes';
-import { CalculatorTab } from './CalculatorTab';
-import { ClockTasksTab } from './ClockTasksTab';
-import { IslandControls } from './IslandControls';
-import { PowerTab } from './PowerTab';
-import { QuickChat } from './QuickChat';
-import { ShelfTab } from './ShelfTab';
-import { StatsTab } from './StatsTab';
-import { WallpaperTab } from './WallpaperTab';
+import type { ClockTasksTab as ClockTasksTabType } from './ClockTasksTab';
+import type { IslandControls as IslandControlsType } from './IslandControls';
+import type { PowerTab as PowerTabType } from './PowerTab';
+import type { QuickChat as QuickChatType } from './QuickChat';
+import type { WallpaperTab as WallpaperTabType } from './WallpaperTab';
 
+const CalculatorTab = React.lazy(() =>
+  import('./CalculatorTab').then((module) => ({ default: module.CalculatorTab }))
+);
+const ClockTasksTab = React.lazy(() =>
+  import('./ClockTasksTab').then((module) => ({ default: module.ClockTasksTab }))
+);
+const IslandControls = React.lazy(() =>
+  import('./IslandControls').then((module) => ({ default: module.IslandControls }))
+);
+const PowerTab = React.lazy(() =>
+  import('./PowerTab').then((module) => ({ default: module.PowerTab }))
+);
+const QuickChat = React.lazy(() =>
+  import('./QuickChat').then((module) => ({ default: module.QuickChat }))
+);
+const ShelfTab = React.lazy(() =>
+  import('./ShelfTab').then((module) => ({ default: module.ShelfTab }))
+);
+const StatsTab = React.lazy(() =>
+  import('./StatsTab').then((module) => ({ default: module.StatsTab }))
+);
+const WallpaperTab = React.lazy(() =>
+  import('./WallpaperTab').then((module) => ({ default: module.WallpaperTab }))
+);
 const NotesTab = React.lazy(() =>
   import('./NotesTab').then((module) => ({ default: module.NotesTab }))
 );
@@ -18,14 +39,20 @@ interface IslandTabContentProps {
   tab: DashboardTabId;
   systemStats: SystemStats | null;
   speedTest: SpeedTestResult | null;
-  controls: React.ComponentProps<typeof IslandControls>;
-  chat: React.ComponentProps<typeof QuickChat>;
-  clock: React.ComponentProps<typeof ClockTasksTab>;
-  wallpaper: React.ComponentProps<typeof WallpaperTab>;
-  power: React.ComponentProps<typeof PowerTab>;
+  controls: React.ComponentProps<typeof IslandControlsType>;
+  chat: React.ComponentProps<typeof QuickChatType>;
+  clock: React.ComponentProps<typeof ClockTasksTabType>;
+  wallpaper: React.ComponentProps<typeof WallpaperTabType>;
+  power: React.ComponentProps<typeof PowerTabType>;
   notes: NotesApi;
   onRunSpeedTest: (durationSeconds: number) => void;
 }
+
+const TabFallback: React.FC<{ label?: string }> = ({ label }) => (
+  <div className="flex items-center justify-center py-8 text-[10px] text-[var(--aether-text-3)]">
+    {label ?? 'Loading…'}
+  </div>
+);
 
 export const IslandTabContent: React.FC<IslandTabContentProps> = ({
   tab,
@@ -39,39 +66,69 @@ export const IslandTabContent: React.FC<IslandTabContentProps> = ({
   notes,
   onRunSpeedTest,
 }) => {
-  if (tab === 'controls') return <IslandControls {...controls} />;
-  if (tab === 'chat') return <QuickChat {...chat} />;
-  if (tab === 'calc') return <CalculatorTab />;
-
-  if (tab === 'clock') return <ClockTasksTab {...clock} />;
-
-  if (tab === 'stats') {
+  if (tab === 'controls') {
     return (
-      <StatsTab
-        stats={systemStats}
-        speedTest={speedTest}
-        onRunSpeedTest={onRunSpeedTest}
-      />
+      <React.Suspense fallback={<TabFallback />}>
+        <IslandControls {...controls} />
+      </React.Suspense>
     );
   }
-
+  if (tab === 'chat') {
+    return (
+      <React.Suspense fallback={<TabFallback label="Loading chat…" />}>
+        <QuickChat {...chat} />
+      </React.Suspense>
+    );
+  }
+  if (tab === 'calc') {
+    return (
+      <React.Suspense fallback={<TabFallback />}>
+        <CalculatorTab />
+      </React.Suspense>
+    );
+  }
+  if (tab === 'clock') {
+    return (
+      <React.Suspense fallback={<TabFallback />}>
+        <ClockTasksTab {...clock} />
+      </React.Suspense>
+    );
+  }
+  if (tab === 'stats') {
+    return (
+      <React.Suspense fallback={<TabFallback />}>
+        <StatsTab
+          stats={systemStats}
+          speedTest={speedTest}
+          onRunSpeedTest={onRunSpeedTest}
+        />
+      </React.Suspense>
+    );
+  }
   if (tab === 'notes') {
     return (
-      <React.Suspense
-        fallback={
-          <div className="flex items-center justify-center py-8 text-[10px] text-[var(--aether-text-3)]">
-            Loading notes…
-          </div>
-        }
-      >
+      <React.Suspense fallback={<TabFallback label="Loading notes…" />}>
         <NotesTab notes={notes} />
       </React.Suspense>
     );
   }
-
-  if (tab === 'wallpaper') return <WallpaperTab {...wallpaper} />;
-
-  if (tab === 'shelf') return <ShelfTab />;
-
-  return <PowerTab {...power} />;
+  if (tab === 'wallpaper') {
+    return (
+      <React.Suspense fallback={<TabFallback />}>
+        <WallpaperTab {...wallpaper} />
+      </React.Suspense>
+    );
+  }
+  if (tab === 'shelf') {
+    return (
+      <React.Suspense fallback={<TabFallback />}>
+        <ShelfTab />
+      </React.Suspense>
+    );
+  }
+  return (
+    <React.Suspense fallback={<TabFallback />}>
+      <PowerTab {...power} />
+    </React.Suspense>
+  );
 };
