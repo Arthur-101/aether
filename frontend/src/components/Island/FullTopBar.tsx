@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppWindow, Download, Hourglass, Timer } from 'lucide-react';
 import type {
   ActiveWindowInfo,
@@ -20,7 +20,10 @@ import {
 } from './pillTools';
 
 const ACTIVE_WINDOW_URL = 'http://127.0.0.1:8765/api/system/active-window';
-const ACTIVE_WINDOW_POLL_MS = 900;
+const ACTIVE_WINDOW_POLL_MS = 1000;
+interface OpenWindowInfo extends ActiveWindowInfo {
+  is_active?: boolean;
+}
 const FALLBACK_COLORS = ['#7dd3fc', '#c4b5fd', '#f0c36a', '#86efac', '#f9a8d4'];
 
 function fallbackColor(name: string): string {
@@ -203,11 +206,13 @@ export const FullTopBar: React.FC<FullTopBarProps> = ({
   const activeWindowMode = appearance.full_bar_active_window_mode ?? 'icon_and_name';
   const stackTaskbar = appearance.full_bar_stack_taskbar ?? true;
 
-  const [activeWindow, setActiveWindow] = useState<ActiveWindowInfo | null>(null);
-  const [failedIcon, setFailedIcon] = useState<string | null>(null);
+  const [activeWindow, setActiveWindow] = useState<OpenWindowInfo | null>(null);
+  const [windows, setWindows] = useState<OpenWindowInfo[]>([]);
+  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
+  const pollRef = useRef<() => void>(() => undefined);
 
   // Poll only while the indicator is switched on; keep the last window so a
-  // transient null response never flashes the label blank.
+  // transient null response never flashes the strip blank.
   useEffect(() => {
     if (!showActiveWindow) return;
     let cancelled = false;
@@ -216,22 +221,33 @@ export const FullTopBar: React.FC<FullTopBarProps> = ({
         const response = await fetch(ACTIVE_WINDOW_URL);
         if (!response.ok) return;
         const data = (await response.json()) as {
-          window?: ActiveWindowInfo | null;
+          window?: OpenWindowInfo | null;
+          windows?: OpenWindowInfo[];
         };
-        if (!cancelled && data.window) {
-          setActiveWindow(data.window);
-        }
+        if (cancelled) return;
+        if (data.window) setActiveWindow(data.window);
+        if (Array.isArray(data.windows)) setWindows(data.windows);
       } catch {
         // The backend may still be starting; the next poll retries quietly.
       }
     };
+    pollRef.current = () => void poll();
     void poll();
     const timer = window.setInterval(() => void poll(), ACTIVE_WINDOW_POLL_MS);
     return () => {
       cancelled = true;
+      pollRef.current = () => undefined;
       window.clearInterval(timer);
     };
   }, [showActiveWindow]);
+
+  const focusWindow = (event: React.MouseEvent, win: OpenWindowInfo) => {
+    event.stopPropagation();
+    void fetch(`http://127.0.0.1:8765/api/system/windows/${win.hwnd}/focus`, {
+      method: 'POST',
+    }).catch(() => undefined);
+    window.setTimeout(() => pollRef.current(), 150);
+  };
 
   const splitIndex = Math.ceil(apps.length / 2);
   const leftApps = apps.slice(0, splitIndex);
@@ -273,14 +289,6 @@ export const FullTopBar: React.FC<FullTopBarProps> = ({
   ]
     .filter(Boolean)
     .join('. ');
-
-  const appName = activeWindow?.app_name?.trim() || '';
-  const detail = activeWindow
-    ? windowDetail(appName, activeWindow.title ?? '')
-    : '';
-  const activeLabel = [appName, detail].filter(Boolean).join(' — ');
-  const showIcon =
-    Boolean(activeWindow?.icon) && failedIcon !== activeWindow?.icon;
 
   const centerReadout = (() => {
     if (downloadJob) {
@@ -387,56 +395,66 @@ export const FullTopBar: React.FC<FullTopBarProps> = ({
       className="grid h-full w-full grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 text-[var(--aether-text-1)]"
       style={{ minHeight: barHeight }}
     >
-      {/* Left: active window */}
-      <div className="flex min-w-0 items-center justify-start">
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen();
-          }}
-          title={activeLabel || 'Open Aether'}
-          aria-label={
-            activeLabel
-              ? `Active window: ${activeLabel}. Open Aether`
-              : 'Open Aether command center'
-          }
-          className="focus-inset flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left outline-none"
-        >
-          {showActiveWindow && activeWindow ? (
-            <>
-              {showIcon ? (
-                <img
-                  src={activeWindow.icon ?? ''}
-                  alt=""
-                  draggable={false}
-                  onError={() => setFailedIcon(activeWindow.icon)}
-                  className="h-4 w-4 shrink-0 rounded-[3px] object-contain"
-                />
-              ) : (
-                <AppWindow
-                  size={15}
-                  strokeWidth={1.8}
-                  aria-hidden
-                  className="shrink-0"
-                  style={{ color: fallbackColor(appName || 'Aether') }}
-                />
-              )}
-              {activeWindowMode === 'icon_and_name' ? (
-                <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span className="truncate text-[11px] font-medium leading-none text-[var(--aether-text-1)]">
-                    {appName || 'Desktop'}
-                  </span>
-                  {detail ? (
-                    <span className="min-w-0 truncate text-[10px] leading-none text-[var(--aether-text-3)]">
-                      {detail}
+      {/* Left: all open windows */}
+      <div className="flex min-w-0 items-center justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {showActiveWindow ? (
+          <div
+            role="group"
+            aria-label="Open windows"
+            className="flex min-w-0 items-center gap-1 pr-1"
+          >
+            {windows.map((win) => {
+              const appName = win.app_name?.trim() || '';
+              const label =
+                appName || windowDetail('', win.title ?? '') || win.title || 'Window';
+              const isActive =
+                Boolean(win.is_active) || win.hwnd === activeWindow?.hwnd;
+              const iconKey = `${win.hwnd}|${win.icon ?? ''}`;
+              const showIcon = Boolean(win.icon) && !failedIcons[iconKey];
+              return (
+                <button
+                  key={win.hwnd}
+                  type="button"
+                  title={win.title || label}
+                  aria-label={`Focus ${win.title || label}${isActive ? ' (active)' : ''}`}
+                  onClick={(event) => focusWindow(event, win)}
+                  className={`focus-inset flex h-[26px] shrink-0 items-center gap-1.5 rounded-md border outline-none transition-colors ${
+                    activeWindowMode === 'icon_only' ? 'px-1.5' : 'max-w-[160px] px-1.5'
+                  } ${
+                    isActive
+                      ? 'border-[var(--aether-accent)]/40 bg-[var(--aether-accent)]/15 text-[var(--aether-text-1)]'
+                      : 'border-transparent bg-white/[0.04] text-[var(--aether-text-2)] opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  {showIcon ? (
+                    <img
+                      src={win.icon ?? ''}
+                      alt=""
+                      draggable={false}
+                      onError={() =>
+                        setFailedIcons((previous) => ({ ...previous, [iconKey]: true }))
+                      }
+                      className="h-[15px] w-[15px] shrink-0 rounded-[3px] object-contain"
+                    />
+                  ) : (
+                    <AppWindow
+                      size={15}
+                      strokeWidth={1.8}
+                      aria-hidden
+                      className="shrink-0"
+                      style={{ color: fallbackColor(appName || 'Aether') }}
+                    />
+                  )}
+                  {activeWindowMode === 'icon_and_name' ? (
+                    <span className="min-w-0 truncate text-[11px] font-medium leading-none">
+                      {label}
                     </span>
                   ) : null}
-                </span>
-              ) : null}
-            </>
-          ) : null}
-        </button>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
       {/* Center: stacked apps | clock / job | stacked apps */}

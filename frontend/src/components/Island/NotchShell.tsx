@@ -115,6 +115,30 @@ export const NotchShell: React.FC<NotchShellProps> = ({
   const spotify = Boolean(media?.is_spotify);
   const isFullBar = appearance.bar_style === 'full_bar';
   const isFloating = appearance.bar_placement === 'floating';
+  // Switching bar style or placement snaps instead of springing: animating a
+  // 140px <-> 1920px resize drives a 60fps DWM resize storm.
+  const modeRef = useRef({
+    barStyle: appearance.bar_style,
+    barPlacement: appearance.bar_placement,
+  });
+  const snapRef = useRef(false);
+  if (
+    modeRef.current.barStyle !== appearance.bar_style ||
+    modeRef.current.barPlacement !== appearance.bar_placement
+  ) {
+    modeRef.current = {
+      barStyle: appearance.bar_style,
+      barPlacement: appearance.bar_placement,
+    };
+    snapRef.current = true;
+  }
+  useEffect(() => {
+    if (!snapRef.current) return;
+    const raf = requestAnimationFrame(() => {
+      snapRef.current = false;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [appearance.bar_style, appearance.bar_placement]);
   // Full bar is a single unified strip: no hover peek in that mode.
   const effectivePeekEnabled = peekEnabled && !isFullBar;
   // Expanding must win immediately, even before the auto-hide controller's
@@ -397,7 +421,7 @@ export const NotchShell: React.FC<NotchShellProps> = ({
         borderRadius: shellRadius,
       }}
       transition={
-        reduceMotion
+        reduceMotion || snapRef.current
           ? { duration: 0 }
           : {
               width: { type: 'spring', stiffness: 380, damping: 30, mass: 0.8 },

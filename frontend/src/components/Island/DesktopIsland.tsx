@@ -368,26 +368,38 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
     subscribeMouse,
     metrics: shellMetrics,
   });
-  // Keep Windows desktop space reserved for the fixed full bar.
+  // Keep Windows desktop space reserved for the fixed full bar. Debounced so
+  // dragging the height slider never spams SHAppBarMessage / WM_SETTINGCHANGE.
   useEffect(() => {
     if (!isTauri()) return;
+    let timer: number | null = null;
     const syncAppBar = () => {
       if (appearance.bar_style === 'full_bar' && !appearance.auto_hide_pill) {
         const reserveCss =
           (appearance.full_bar_height ?? 38) + (isFloating ? 6 : 0);
-        void invoke('set_appbar_reserved', {
-          height: Math.round(reserveCss * (window.devicePixelRatio || 1)),
-        }).catch(() => undefined);
+        const reservePx = Math.max(
+          0,
+          Math.floor(reserveCss * (window.devicePixelRatio || 1)) - 1
+        );
+        void invoke('set_appbar_reserved', { height: reservePx }).catch(
+          () => undefined
+        );
       } else {
         void invoke('set_appbar_reserved', { height: 0 }).catch(() => undefined);
       }
     };
-    syncAppBar();
-    window.addEventListener('resize', syncAppBar);
+    const scheduleAppBar = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        syncAppBar();
+      }, 60);
+    };
+    scheduleAppBar();
     let resolutionQuery: MediaQueryList | null = null;
     function onDprChange() {
       bindDpr();
-      syncAppBar();
+      scheduleAppBar();
     }
     function bindDpr() {
       resolutionQuery?.removeEventListener('change', onDprChange);
@@ -398,7 +410,7 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
     }
     bindDpr();
     return () => {
-      window.removeEventListener('resize', syncAppBar);
+      if (timer !== null) window.clearTimeout(timer);
       resolutionQuery?.removeEventListener('change', onDprChange);
     };
   }, [

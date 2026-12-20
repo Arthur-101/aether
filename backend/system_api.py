@@ -488,16 +488,33 @@ def get_widget_media(token: str) -> FileResponse:
 
 @router.get("/active-window")
 def active_window() -> dict:
-    """Foreground app for the full bar's active-window label.
+    """Foreground app plus all open windows for the full bar.
 
-    Never raises: an unavailable probe simply reports no window.
+    Never raises: an unavailable probe simply reports no windows.
     """
     try:
-        from .os_hooks.window_capture import get_active_window_info
+        from .os_hooks.window_capture import (
+            get_active_window_info,
+            list_open_windows_with_icons,
+        )
 
-        return {"window": get_active_window_info()}
+        return {
+            "window": get_active_window_info(),
+            "windows": list_open_windows_with_icons(),
+        }
     except Exception:
-        return {"window": None}
+        return {"window": None, "windows": []}
+
+
+@router.post("/windows/{hwnd}/focus")
+def focus_window_route(hwnd: int) -> dict:
+    """Brings the clicked window to the foreground."""
+    try:
+        from .os_hooks.window_capture import focus_window
+
+        return {"ok": focus_window(hwnd)}
+    except Exception:
+        return {"ok": False}
 
 
 @router.post("/clean-temp")

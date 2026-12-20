@@ -100,6 +100,14 @@ def _ensure_api() -> Dict[str, Any]:
     user32.GetIconInfo.restype = wintypes.BOOL
     user32.DestroyIcon.argtypes = [wintypes.HICON]
     user32.DestroyIcon.restype = wintypes.BOOL
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.ShowWindow.restype = wintypes.BOOL
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.BringWindowToTop.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    user32.AttachThreadInput.restype = wintypes.BOOL
 
     shell32.SHGetFileInfoW.argtypes = [
         wintypes.LPCWSTR,
@@ -165,6 +173,8 @@ def _ensure_api() -> Dict[str, Any]:
         ctypes.POINTER(wintypes.DWORD),
     ]
     kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
     version_dll.GetFileVersionInfoSizeW.argtypes = [
         wintypes.LPCWSTR,
@@ -769,4 +779,77 @@ def capture_window(hwnd: int) -> Dict[str, Any]:
     }
 
 
-__all__ = ["get_active_window_info", "list_capturable_windows", "capture_window"]
+def list_open_windows_with_icons() -> List[Dict[str, Any]]:
+    """All capturable windows with cached icons and active flag, in stable order."""
+    if not sys.platform.startswith("win"):
+        return []
+    try:
+        api = _ensure_api()
+        user32 = api["user32"]
+        wintypes = api["wintypes"]
+        fg_hwnd = int(user32.GetForegroundWindow() or 0)
+        result: List[Dict[str, Any]] = []
+        for w in list_capturable_windows():
+            hwnd = int(w["hwnd"])
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            exe_path = _resolve_app_exe(pid.value, hwnd, api) if pid.value else ""
+            result.append(
+                {
+                    "hwnd": hwnd,
+                    "title": w["title"],
+                    "app_name": w["app_name"],
+                    "icon": _icon_for_exe(exe_path),
+                    "is_active": hwnd == fg_hwnd,
+                }
+            )
+        # Stable ordering stops the bar's window tabs jumping on every switch.
+        result.sort(key=lambda w: (w["app_name"].lower(), w["hwnd"]))
+        return result
+    except Exception:
+        logger.debug("Open-window listing failed", exc_info=True)
+        return []
+
+
+def focus_window(hwnd: int) -> bool:
+    """Focuses and raises a window, restoring it first if minimized."""
+    if not sys.platform.startswith("win"):
+        return False
+    try:
+        api = _ensure_api()
+        user32 = api["user32"]
+        hwnd = int(hwnd)
+        if not hwnd or not user32.IsWindow(hwnd):
+            return False
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        user32.BringWindowToTop(hwnd)
+        if user32.SetForegroundWindow(hwnd):
+            return True
+        # Windows foreground lock: share input state with the foreground thread.
+        fg_hwnd = int(user32.GetForegroundWindow() or 0)
+        fg_tid = (
+            user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+        )
+        cur_tid = api["kernel32"].GetCurrentThreadId()
+        attached = bool(
+            fg_tid and fg_tid != cur_tid
+            and user32.AttachThreadInput(cur_tid, fg_tid, True)
+        )
+        try:
+            return bool(user32.SetForegroundWindow(hwnd))
+        finally:
+            if attached:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+    except Exception:
+        logger.debug("Focus-window failed for %s", hwnd, exc_info=True)
+        return False
+
+
+__all__ = [
+    "get_active_window_info",
+    "list_open_windows_with_icons",
+    "focus_window",
+    "list_capturable_windows",
+    "capture_window",
+]
