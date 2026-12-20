@@ -49,7 +49,10 @@ export interface PillStat {
  */
 export function pillClockVisible(appearance: AppearanceConfig): boolean {
   const anyStat =
-    appearance.pill_show_cpu || appearance.pill_show_gpu || appearance.pill_show_ram;
+    appearance.pill_show_cpu ||
+    appearance.pill_show_gpu ||
+    appearance.pill_show_temp ||
+    appearance.pill_show_ram;
   return appearance.pill_show_clock || !anyStat;
 }
 
@@ -71,6 +74,13 @@ export function pillStats(
     // GPU readings come from vendor sensors and stay null on some machines;
     // the dash keeps the pill from lying about a value it cannot read.
     out.push({ label: 'GPU', value: percent(stats.gpu_percent) });
+  }
+  if (appearance.pill_show_temp) {
+    const temp =
+      typeof stats.gpu_temp_c === 'number' && Number.isFinite(stats.gpu_temp_c)
+        ? `${Math.round(stats.gpu_temp_c)}°C`
+        : '—';
+    out.push({ label: 'TEMP', value: temp });
   }
   if (appearance.pill_show_ram) {
     out.push({ label: 'RAM', value: percent(stats.ram_percent) });

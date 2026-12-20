@@ -464,7 +464,32 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
           break;
         case 'SYSTEM_STATS':
         case 'SYSTEM_CONTROL_CHANGED':
-          setSystemStats((prev) => ({ ...(prev ?? EMPTY_STATS), ...payload }));
+          setSystemStats((prev) => {
+            const base = prev ?? EMPTY_STATS;
+            if (!isTauri()) return { ...base, ...payload };
+            // Keep Rust's native gauges authoritative; only merge non-null
+            // GPU values from Python so a stale null never blanks out the bar.
+            const merged = { ...base, ...payload } as SystemStats;
+            if (payload.gpu_percent == null && base.gpu_percent != null) {
+              merged.gpu_percent = base.gpu_percent;
+            }
+            if (payload.gpu_name == null && base.gpu_name != null) {
+              merged.gpu_name = base.gpu_name;
+            }
+            if (payload.gpu_vram_gb == null && base.gpu_vram_gb != null) {
+              merged.gpu_vram_gb = base.gpu_vram_gb;
+            }
+            if (payload.gpu_vram_used_gb == null && base.gpu_vram_used_gb != null) {
+              merged.gpu_vram_used_gb = base.gpu_vram_used_gb;
+            }
+            if (payload.gpu_vram_total_gb == null && base.gpu_vram_total_gb != null) {
+              merged.gpu_vram_total_gb = base.gpu_vram_total_gb;
+            }
+            if (payload.gpu_temp_c == null && base.gpu_temp_c != null) {
+              merged.gpu_temp_c = base.gpu_temp_c;
+            }
+            return merged;
+          });
           break;
         case 'WIFI_PROFILES':
           setWifiProfiles((payload.profiles as WifiProfile[] | undefined) || []);

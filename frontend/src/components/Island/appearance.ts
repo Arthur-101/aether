@@ -75,6 +75,7 @@ export const DEFAULT_APPEARANCE: AppearanceConfig = {
   pill_show_media: true,
   pill_show_cpu: false,
   pill_show_gpu: false,
+  pill_show_temp: false,
   pill_show_ram: false,
   time_format: '12h',
   drop_anim_speed: 1,
@@ -305,6 +306,10 @@ export function resolveAppearance(
       typeof raw.pill_show_gpu === 'boolean'
         ? raw.pill_show_gpu
         : DEFAULT_APPEARANCE.pill_show_gpu,
+    pill_show_temp:
+      typeof raw.pill_show_temp === 'boolean'
+        ? raw.pill_show_temp
+        : DEFAULT_APPEARANCE.pill_show_temp,
     pill_show_ram:
       typeof raw.pill_show_ram === 'boolean'
         ? raw.pill_show_ram

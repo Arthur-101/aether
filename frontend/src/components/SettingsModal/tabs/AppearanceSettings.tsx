@@ -174,6 +174,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
     'pill_show_media',
     'pill_show_cpu',
     'pill_show_gpu',
+    'pill_show_temp',
     'pill_show_ram',
   ] as const;
   const indicatorsOn = indicatorKeys.filter((key) => appearance[key]).length;
@@ -184,6 +185,7 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
       pill_show_media: checked,
       pill_show_cpu: checked,
       pill_show_gpu: checked,
+      pill_show_temp: checked,
       pill_show_ram: checked,
     });
   const [showIndicators, setShowIndicators] = useState(false);
@@ -475,6 +477,12 @@ export const AppearanceSettings: React.FC<AppearanceSettingsProps> = ({
               hint="Shows a dash when no GPU sensor is available."
               checked={appearance.pill_show_gpu}
               onChange={(checked) => update({ pill_show_gpu: checked })}
+            />
+            <SettingsToggleRow
+              label="GPU temperature"
+              hint="Shows a dash when no GPU sensor is available."
+              checked={appearance.pill_show_temp}
+              onChange={(checked) => update({ pill_show_temp: checked })}
             />
             <SettingsToggleRow
               label="RAM usage"

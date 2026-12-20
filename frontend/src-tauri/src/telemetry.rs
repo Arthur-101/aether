@@ -34,6 +34,7 @@ pub struct NativeTelemetry {
 mod native {
     use super::NativeTelemetry;
     use std::ffi::CStr;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::FILETIME;
@@ -121,6 +122,7 @@ mod native {
         let name: Vec<u16> = "nvml.dll\0".encode_utf16().collect();
         let module = unsafe { LoadLibraryW(name.as_ptr()) };
         if module.is_null() {
+            log::warn!("nvml: LoadLibraryW(nvml.dll) returned null");
             return None;
         }
         let init_ptr = unsafe { GetProcAddress(module, b"nvmlInit_v2\0".as_ptr()) }
@@ -139,12 +141,16 @@ mod native {
             unsafe { GetProcAddress(module, b"nvmlDeviceGetTemperature\0".as_ptr()) };
 
         let init: FnInit = unsafe { std::mem::transmute(init_ptr) };
-        if unsafe { init() } != NVML_SUCCESS {
+        let init_rc = unsafe { init() };
+        if init_rc != NVML_SUCCESS {
+            log::warn!("nvml: nvmlInit failed rc={init_rc}");
             return None;
         }
         let get_handle: FnGetHandle = unsafe { std::mem::transmute(get_handle_ptr) };
         let mut handle: *mut std::ffi::c_void = std::ptr::null_mut();
-        if unsafe { get_handle(0, &mut handle) } != NVML_SUCCESS || handle.is_null() {
+        let h_rc = unsafe { get_handle(0, &mut handle) };
+        if h_rc != NVML_SUCCESS || handle.is_null() {
+            log::warn!("nvml: get_handle failed rc={h_rc}");
             return None;
         }
         Some(NvmlApi {
@@ -202,13 +208,15 @@ mod native {
             free: 0,
             used: 0,
         };
-        if unsafe { (api.get_mem)(handle, &mut mem) } == NVML_SUCCESS && mem.total > 0 {
+        let mem_rc = unsafe { (api.get_mem)(handle, &mut mem) };
+        if mem_rc == NVML_SUCCESS && mem.total > 0 {
             let used = round2(mem.used as f64 / 1024.0 / 1024.0 / 1024.0);
             let total = round2(mem.total as f64 / 1024.0 / 1024.0 / 1024.0);
             out.gpu_vram_gb = Some(used);
             out.gpu_vram_used_gb = Some(used);
             out.gpu_vram_total_gb = Some(total);
         } else {
+            log::warn!("nvml: get_mem failed rc={mem_rc} total={}", mem.total);
             state.api = None;
             state.failed_at = Some(Instant::now());
             return GpuReading::default();
@@ -216,15 +224,24 @@ mod native {
 
         if let Some(get_util) = api.get_util {
             let mut util = NvmlUtilization { gpu: 0, memory: 0 };
-            if unsafe { get_util(handle, &mut util) } == NVML_SUCCESS {
+            let util_rc = unsafe { get_util(handle, &mut util) };
+            if util_rc == NVML_SUCCESS {
                 out.gpu_percent = Some(util.gpu.min(100) as f64);
+            } else {
+                static LOGGED_UTIL_ERR: AtomicBool = AtomicBool::new(false);
+                if !LOGGED_UTIL_ERR.swap(true, Ordering::Relaxed) {
+                    log::debug!("nvml: get_util unavailable (rc={util_rc})");
+                }
             }
         }
 
         if let Some(get_temp) = api.get_temp {
             let mut temp: u32 = 0;
-            if unsafe { get_temp(handle, NVML_TEMPERATURE_GPU, &mut temp) } == NVML_SUCCESS {
+            let temp_rc = unsafe { get_temp(handle, NVML_TEMPERATURE_GPU, &mut temp) };
+            if temp_rc == NVML_SUCCESS {
                 out.gpu_temp_c = Some(temp as f64);
+            } else {
+                log::warn!("nvml: get_temp failed rc={temp_rc}");
             }
         }
 

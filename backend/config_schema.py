@@ -114,6 +114,7 @@ DEFAULT_APPEARANCE: Dict[str, Any] = {
     "pill_show_media": True,
     "pill_show_cpu": False,
     "pill_show_gpu": False,
+    "pill_show_temp": False,
     "pill_show_ram": False,
     "time_format": "12h",
     "drop_anim_speed": 1.0,
@@ -469,6 +470,10 @@ def normalize_appearance(value: Any) -> Dict[str, Any]:
         "pill_show_gpu": _as_bool(
             raw.get("pill_show_gpu"),
             DEFAULT_APPEARANCE["pill_show_gpu"],
+        ),
+        "pill_show_temp": _as_bool(
+            raw.get("pill_show_temp"),
+            DEFAULT_APPEARANCE["pill_show_temp"],
         ),
         "pill_show_ram": _as_bool(
             raw.get("pill_show_ram"),

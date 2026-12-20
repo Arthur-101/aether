@@ -89,6 +89,7 @@ export interface AppearanceConfig {
   pill_show_media: boolean;
   pill_show_cpu: boolean;
   pill_show_gpu: boolean;
+  pill_show_temp: boolean;
   pill_show_ram: boolean;
   time_format: TimeFormat;
   /** Playback rate of the drag-and-drop gulp animation, 0.5x to 2.0x. */
