@@ -489,8 +489,14 @@ export function App() {
   );
 
   const handleLaunchTaskbarApp = useCallback(
-    (app: TaskbarPinnedApp) => launchTaskbarApp(app.id),
-    [launchTaskbarApp]
+    (app: TaskbarPinnedApp) => {
+      if (!connected && isTauri() && app.path) {
+        void invoke('launch_taskbar_app', { path: app.path }).catch(() => undefined);
+        return;
+      }
+      launchTaskbarApp(app.id);
+    },
+    [connected, launchTaskbarApp]
   );
 
   const handleMediaControl = useCallback(
@@ -972,8 +978,19 @@ export function App() {
   // paints beyond the pill — the expanded island, Settings, the wheel, region
   // capture, or modals — needs the full monitor back. The bounds hook grows the
   // window immediately and only shrinks it after the closing animation.
+  const lazyBackend = Boolean(config?.general?.lazy_backend);
+
+  // In lazy-backend mode, wake the Python daemon automatically as soon as the
+  // user opens the dashboard or Universal Input bar.
+  useEffect(() => {
+    if (!lazyBackend || !isTauri() || connected) return;
+    if (isIslandExpanded || inputBarOpen) {
+      void invoke('ensure_backend_running').catch(() => undefined);
+    }
+  }, [connected, inputBarOpen, isIslandExpanded, lazyBackend]);
+
   const notificationsActive =
-    !connected ||
+    (!connected && !lazyBackend) ||
     voiceState !== 'idle' ||
     Boolean(clockAlert) ||
     Boolean(lastWheelResult) ||
@@ -1283,6 +1300,7 @@ export function App() {
 
       <Notifications
         connected={connected}
+        suppressOffline={lazyBackend}
         voiceState={voiceState}
         voiceTranscript={voiceTranscript}
         clockAlert={clockAlert}

@@ -50,6 +50,17 @@ pub fn read_config() -> Option<Value> {
     }
 }
 
+/// Reads one boolean preference with a fallback default (used at startup).
+pub fn read_bool(section: &str, key: &str, default: bool) -> bool {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    read_map()
+        .get(section)
+        .and_then(|s| s.as_object())
+        .and_then(|s| s.get(key))
+        .and_then(Value::as_bool)
+        .unwrap_or(default)
+}
+
 #[tauri::command]
 pub fn update_config_value(section: String, key: String, value: Value) -> Result<(), String> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());

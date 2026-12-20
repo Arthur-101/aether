@@ -185,8 +185,8 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
     return () => mouseListenersRef.current.delete(cb);
   }, []);
 
-  // Preload config.json natively in Tauri so frame 1 paints the user's real
-  // bar style, opacity, gauges, and theme without waiting on Python.
+  // Preload config.json and pinned taskbar apps natively in Tauri so frame 1
+  // paints the user's real Full Bar / Notch and taskbar dock without waiting on Python.
   useEffect(() => {
     if (!isTauri()) return;
     let cancelled = false;
@@ -196,10 +196,42 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
         setConfig((prev) => prev ?? loaded);
       })
       .catch(() => undefined);
+    if (role === 'main') {
+      void invoke<Array<{
+        id: string;
+        name: string;
+        path: string;
+        icon?: string | null;
+        missing: boolean;
+      }>>('list_taskbar_apps')
+        .then((apps) => {
+          if (cancelled || !Array.isArray(apps) || apps.length === 0) return;
+          setTaskbarState((prev) => {
+            if (prev && prev.apps.length > 0) return prev;
+            const mapped = apps.map((app) => ({
+              id: app.id,
+              name: app.name,
+              path: app.path,
+              icon: app.icon ?? undefined,
+              missing: app.missing,
+              running: null,
+            }));
+            return {
+              mode: 'mirror',
+              apps: mapped,
+              pinned: mapped,
+              discovered: mapped,
+              available: true,
+              message: '',
+            };
+          });
+        })
+        .catch(() => undefined);
+    }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [role]);
 
   // In Tauri, receive base CPU/RAM/uptime telemetry and global cursor position
   // directly from native Rust threads instead of relying on Python WS events.

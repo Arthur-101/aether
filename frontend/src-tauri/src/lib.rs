@@ -13,6 +13,7 @@ mod picker;
 mod power;
 mod settings_window;
 mod shelf;
+mod taskbar;
 mod telemetry;
 mod temp_clean;
 mod tray;
@@ -75,6 +76,8 @@ pub fn run() {
       shelf::clear_shelf,
       shelf::copy_shelf_files,
       shelf::reveal_shelf_path,
+      taskbar::list_taskbar_apps,
+      taskbar::launch_taskbar_app,
       telemetry::get_native_telemetry,
       temp_clean::clean_temp_files,
       tray::set_tray_visible,
@@ -140,9 +143,13 @@ pub fn run() {
         log::warn!("Could not create the Aether tray icon: {error}");
       }
 
-      // Release installers carry the daemon, so start it before the webview
-      // connects. Debug builds expect start_aether.bat to have done it.
-      backend::start(app.handle());
+      // Release installers carry the daemon; skip startup when lazy_backend
+      // is enabled so idle Aether runs natively without Python (~500 MB saved).
+      if config::read_bool("general", "lazy_backend", false) {
+        log::info!("Lazy backend enabled: skipping daemon startup until requested.");
+      } else {
+        backend::start(app.handle());
+      }
 
       Ok(())
     })

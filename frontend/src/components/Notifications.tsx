@@ -15,6 +15,7 @@ import type { UpdaterApi } from '../hooks/useUpdater';
 
 interface NotificationsProps {
   connected: boolean;
+  suppressOffline?: boolean;
   voiceState: VoiceState;
   voiceTranscript: string;
   clockAlert: ClockAlert | null;
@@ -38,6 +39,7 @@ interface NotificationsProps {
 
 export const Notifications: React.FC<NotificationsProps> = ({
   connected,
+  suppressOffline = false,
   voiceState,
   voiceTranscript,
   clockAlert,
@@ -93,7 +95,7 @@ export const Notifications: React.FC<NotificationsProps> = ({
 
   const isAlarm = clockAlert?.kind === 'alarm';
 
-  const offline = !connected ? (
+  const offline = !connected && !suppressOffline ? (
     <div className="glass-pill flex items-center gap-2 rounded-full border border-[#fce100]/30 px-3 py-1 text-[10px] text-[#fce100]">
       <WifiOff size={12} />
       <span>Daemon offline — reconnecting…</span>

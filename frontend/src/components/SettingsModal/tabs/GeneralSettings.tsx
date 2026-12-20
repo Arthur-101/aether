@@ -172,6 +172,12 @@ export const GeneralSettings: React.FC<GeneralSettingsProps> = ({
           onChange={(auto_hide_pill) => onAppearanceChange({ auto_hide_pill })}
         />
         <SettingsToggleRow
+          label="Lazy-start AI backend"
+          hint="Saves ~500 MB RAM when idle. Starts on demand when you open the dashboard (restart to apply)."
+          checked={Boolean(general.lazy_backend)}
+          onChange={(lazy_backend) => onChange({ lazy_backend })}
+        />
+        <SettingsToggleRow
           label="Close when clicking outside"
           hint="Collapse the island when you click anywhere else."
           checked={appearance.close_on_outside_click}

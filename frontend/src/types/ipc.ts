@@ -614,6 +614,8 @@ export interface GeneralConfig {
   show_tray_icon: boolean;
   /** Target for the universal input bar's shorthand conversions (`$1`). */
   default_currency: string;
+  /** Skip booting the Python daemon at startup; start on demand when needed. */
+  lazy_backend?: boolean;
   /** Where files dropped on the pill go: the Shelf tray or Quick Chat. */
   drop_target?: 'shelf' | 'chat';
 }

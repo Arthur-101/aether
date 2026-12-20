@@ -56,6 +56,8 @@ DEFAULT_GENERAL: Dict[str, Any] = {
     "default_currency": "USD",
     # Where files dropped on the pill go: the Shelf tray or Quick Chat.
     "drop_target": "shelf",
+    # Skip launching the Python AI daemon at startup to save ~500 MB RAM when idle.
+    "lazy_backend": False,
 }
 
 DEFAULT_CLOCK: Dict[str, Any] = {
@@ -717,6 +719,9 @@ def normalize_general(value: Any) -> Dict[str, Any]:
             raw.get("drop_target")
             if raw.get("drop_target") in DROP_TARGETS
             else DEFAULT_GENERAL["drop_target"]
+        ),
+        "lazy_backend": _as_bool(
+            raw.get("lazy_backend"), DEFAULT_GENERAL["lazy_backend"]
         ),
     }
 
