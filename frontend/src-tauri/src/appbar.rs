@@ -110,18 +110,36 @@ mod native {
         }
     }
 
-    pub fn apply(height: i32, x: i32, y: i32, width: i32) {
+    fn reassert(main_hwnd: isize, target_y: Option<i32>) {
+        if main_hwnd != 0 {
+            if let Some(target_y) = target_y {
+                crate::overlay::reassert_top(main_hwnd, target_y);
+            }
+        }
+    }
+
+    pub fn apply(
+        height: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        main_hwnd: isize,
+        target_y: Option<i32>,
+    ) -> bool {
         let mut state = STATE.lock().unwrap_or_else(|error| error.into_inner());
 
         if height <= 0 {
+            let mut changed = false;
             if state.registered {
                 if let Some(hwnd) = helper_hwnd() {
                     remove(hwnd);
                 }
                 state.registered = false;
                 state.applied = None;
+                changed = true;
             }
-            return;
+            reassert(main_hwnd, target_y);
+            return changed;
         }
 
         let target = Applied {
@@ -131,12 +149,13 @@ mod native {
             width,
         };
         if state.registered && state.applied == Some(target) {
-            return;
+            reassert(main_hwnd, target_y);
+            return false;
         }
 
         let Some(hwnd) = helper_hwnd() else {
             log::warn!("Could not create the AppBar helper window");
-            return;
+            return false;
         };
 
         let mut data = APPBARDATA {
@@ -157,24 +176,29 @@ mod native {
             let ok = unsafe { SHAppBarMessage(ABM_NEW, &mut data) };
             if ok == 0 {
                 log::warn!("SHAppBarMessage(ABM_NEW) failed");
-                return;
+                return false;
             }
             state.registered = true;
         }
 
         unsafe {
             SHAppBarMessage(ABM_QUERYPOS, &mut data);
+            data.rc.left = x;
+            data.rc.right = x.saturating_add(width);
             data.rc.bottom = data.rc.top.saturating_add(height);
             if SHAppBarMessage(ABM_SETPOS, &mut data) == 0 {
                 log::warn!("SHAppBarMessage(ABM_SETPOS) failed");
                 remove(hwnd);
                 state.registered = false;
                 state.applied = None;
-                return;
+                reassert(main_hwnd, target_y);
+                return true;
             }
         }
 
         state.applied = Some(target);
+        reassert(main_hwnd, target_y);
+        true
     }
 
     pub fn clear() {
@@ -191,30 +215,65 @@ mod native {
 
 #[cfg(not(windows))]
 mod native {
-    pub fn apply(_height: i32, _x: i32, _y: i32, _width: i32) {}
+    pub fn apply(
+        _height: i32,
+        _x: i32,
+        _y: i32,
+        _width: i32,
+        _main_hwnd: isize,
+        _target_y: Option<i32>,
+    ) -> bool {
+        false
+    }
     pub fn clear() {}
+}
+
+fn run_apply(
+    app: AppHandle,
+    height: i32,
+    x: i32,
+    y: i32,
+    width: i32,
+    main_hwnd: isize,
+    target_y: Option<i32>,
+) -> Result<(), String> {
+    let follow_app = app.clone();
+    app.run_on_main_thread(move || {
+        let changed = native::apply(height, x, y, width, main_hwnd, target_y);
+        if changed && main_hwnd != 0 {
+            if let Some(target_y) = target_y {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(120));
+                    let _ = follow_app.run_on_main_thread(move || {
+                        crate::overlay::reassert_top(main_hwnd, target_y);
+                    });
+                });
+            }
+        }
+    })
+    .map_err(|error| error.to_string())
 }
 
 /// Reserves `height` physical pixels at the top of the primary monitor, or
 /// releases the reservation when `height <= 0`.
 #[tauri::command]
 pub async fn set_appbar_reserved(app: AppHandle, height: f64) -> Result<(), String> {
-    if !height.is_finite() || height <= 0.0 {
-        return app
-            .run_on_main_thread(|| native::apply(0, 0, 0, 0))
-            .map_err(|error| error.to_string());
+    let window = app.get_webview_window("main");
+    let main_hwnd = window
+        .as_ref()
+        .and_then(|w| crate::widgets::raw_hwnd(w))
+        .unwrap_or(0);
+
+    if !height.is_finite() || height.round() as i32 <= 0 {
+        let target_y = window
+            .as_ref()
+            .and_then(|w| w.primary_monitor().ok().flatten())
+            .map(|monitor| monitor.position().y - 1);
+        return run_apply(app, 0, 0, 0, 0, main_hwnd, target_y);
     }
 
     let height = height.round() as i32;
-    if height <= 0 {
-        return app
-            .run_on_main_thread(|| native::apply(0, 0, 0, 0))
-            .map_err(|error| error.to_string());
-    }
-
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "The main window is not available".to_string())?;
+    let window = window.ok_or_else(|| "The main window is not available".to_string())?;
     let monitor = window
         .primary_monitor()
         .map_err(|error| error.to_string())?
@@ -224,10 +283,9 @@ pub async fn set_appbar_reserved(app: AppHandle, height: f64) -> Result<(), Stri
     let x = origin.x;
     let y = origin.y;
     let width = size.width as i32;
+    let target_y = Some(origin.y - 1);
 
-    app
-        .run_on_main_thread(move || native::apply(height, x, y, width))
-        .map_err(|error| error.to_string())
+    run_apply(app, height, x, y, width, main_hwnd, target_y)
 }
 
 /// Releases the AppBar reservation. Called synchronously from `RunEvent::Exit`

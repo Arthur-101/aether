@@ -23,6 +23,7 @@ const ACTIVE_WINDOW_URL = 'http://127.0.0.1:8765/api/system/active-window';
 const ACTIVE_WINDOW_POLL_MS = 1000;
 interface OpenWindowInfo extends ActiveWindowInfo {
   is_active?: boolean;
+  is_minimized?: boolean;
 }
 const FALLBACK_COLORS = ['#7dd3fc', '#c4b5fd', '#f0c36a', '#86efac', '#f9a8d4'];
 
@@ -408,22 +409,28 @@ export const FullTopBar: React.FC<FullTopBarProps> = ({
               const label =
                 appName || windowDetail('', win.title ?? '') || win.title || 'Window';
               const isActive =
-                Boolean(win.is_active) || win.hwnd === activeWindow?.hwnd;
+                !win.is_minimized &&
+                (Boolean(win.is_active) || win.hwnd === activeWindow?.hwnd);
+              const minimizedSuffix = win.is_minimized ? ' (minimized)' : '';
               const iconKey = `${win.hwnd}|${win.icon ?? ''}`;
               const showIcon = Boolean(win.icon) && !failedIcons[iconKey];
               return (
                 <button
                   key={win.hwnd}
                   type="button"
-                  title={win.title || label}
-                  aria-label={`Focus ${win.title || label}${isActive ? ' (active)' : ''}`}
+                  title={`${win.title || label}${minimizedSuffix}`}
+                  aria-label={`Focus ${win.title || label}${minimizedSuffix}${isActive ? ' (active)' : ''}`}
                   onClick={(event) => focusWindow(event, win)}
                   className={`focus-inset flex h-[26px] shrink-0 items-center gap-1.5 rounded-md border outline-none transition-colors ${
                     activeWindowMode === 'icon_only' ? 'px-1.5' : 'max-w-[160px] px-1.5'
                   } ${
                     isActive
                       ? 'border-[var(--aether-accent)]/40 bg-[var(--aether-accent)]/15 text-[var(--aether-text-1)]'
-                      : 'border-transparent bg-white/[0.04] text-[var(--aether-text-2)] opacity-75 hover:opacity-100'
+                      : `border-transparent bg-white/[0.04] text-[var(--aether-text-2)] ${
+                          win.is_minimized
+                            ? 'opacity-50 hover:opacity-90'
+                            : 'opacity-75 hover:opacity-100'
+                        }`
                   }`}
                 >
                   {showIcon ? (

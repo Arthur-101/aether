@@ -37,6 +37,11 @@ BI_RGB = 0
 ICON_SIZE = 24
 SHGFI_ICON = 0x00000100
 SHGFI_LARGEICON = 0x00000000
+HWND_TOP = 0
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_SHOWWINDOW = 0x0040
+SW_RESTORE = 9
 
 _SHELL_CLASSES = {
     "Progman",
@@ -108,6 +113,20 @@ def _ensure_api() -> Dict[str, Any]:
     user32.SetForegroundWindow.restype = wintypes.BOOL
     user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
     user32.AttachThreadInput.restype = wintypes.BOOL
+    user32.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user32.SetWindowPos.restype = wintypes.BOOL
+    user32.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
+    user32.SwitchToThisWindow.restype = None
+    user32.SetActiveWindow.argtypes = [wintypes.HWND]
+    user32.SetActiveWindow.restype = wintypes.HWND
 
     shell32.SHGetFileInfoW.argtypes = [
         wintypes.LPCWSTR,
@@ -619,7 +638,7 @@ def get_active_window_info() -> Optional[Dict[str, Any]]:
         return None
 
 
-def list_capturable_windows() -> List[Dict[str, Any]]:
+def list_capturable_windows(include_minimized: bool = False) -> List[Dict[str, Any]]:
     """Lists visible top-level windows in Z-order (topmost first)."""
     if not sys.platform.startswith("win"):
         return []
@@ -631,7 +650,8 @@ def list_capturable_windows() -> List[Dict[str, Any]]:
 
     def _callback(hwnd: int, _lparam: int) -> bool:
         try:
-            if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            is_minimized = bool(user32.IsIconic(hwnd))
+            if not user32.IsWindowVisible(hwnd) or (is_minimized and not include_minimized):
                 return True
             pid = wintypes.DWORD(0)
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
@@ -650,7 +670,10 @@ def list_capturable_windows() -> List[Dict[str, Any]]:
             left, top, right, bottom = _frame_bounds(hwnd, api)
             width = right - left
             height = bottom - top
-            if width < MIN_WINDOW_WIDTH or height < MIN_WINDOW_HEIGHT:
+            # Minimized windows report ~160x28 at -32000,-32000; don't filter them out.
+            if not is_minimized and (
+                width < MIN_WINDOW_WIDTH or height < MIN_WINDOW_HEIGHT
+            ):
                 return True
             windows.append(
                 {
@@ -661,6 +684,7 @@ def list_capturable_windows() -> List[Dict[str, Any]]:
                     "y": int(top),
                     "width": int(width),
                     "height": int(height),
+                    "is_minimized": is_minimized,
                 }
             )
         except Exception:
@@ -789,18 +813,20 @@ def list_open_windows_with_icons() -> List[Dict[str, Any]]:
         wintypes = api["wintypes"]
         fg_hwnd = int(user32.GetForegroundWindow() or 0)
         result: List[Dict[str, Any]] = []
-        for w in list_capturable_windows():
+        for w in list_capturable_windows(include_minimized=True):
             hwnd = int(w["hwnd"])
             pid = wintypes.DWORD(0)
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             exe_path = _resolve_app_exe(pid.value, hwnd, api) if pid.value else ""
+            is_minimized = bool(w.get("is_minimized", False))
             result.append(
                 {
                     "hwnd": hwnd,
                     "title": w["title"],
                     "app_name": w["app_name"],
                     "icon": _icon_for_exe(exe_path),
-                    "is_active": hwnd == fg_hwnd,
+                    "is_minimized": is_minimized,
+                    "is_active": (hwnd == fg_hwnd) and not is_minimized,
                 }
             )
         # Stable ordering stops the bar's window tabs jumping on every switch.
@@ -818,29 +844,44 @@ def focus_window(hwnd: int) -> bool:
     try:
         api = _ensure_api()
         user32 = api["user32"]
+        wintypes = api["wintypes"]
         hwnd = int(hwnd)
         if not hwnd or not user32.IsWindow(hwnd):
             return False
-        if user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-        user32.BringWindowToTop(hwnd)
-        if user32.SetForegroundWindow(hwnd):
-            return True
-        # Windows foreground lock: share input state with the foreground thread.
-        fg_hwnd = int(user32.GetForegroundWindow() or 0)
-        fg_tid = (
-            user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
-        )
         cur_tid = api["kernel32"].GetCurrentThreadId()
-        attached = bool(
-            fg_tid and fg_tid != cur_tid
-            and user32.AttachThreadInput(cur_tid, fg_tid, True)
-        )
+        fg_hwnd = int(user32.GetForegroundWindow() or 0)
+        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+        target_tid = user32.GetWindowThreadProcessId(hwnd, None)
+        attached: List[int] = []
         try:
-            return bool(user32.SetForegroundWindow(hwnd))
+            # Windows foreground lock: share input state with both threads.
+            for tid in (fg_tid, target_tid):
+                if tid and tid != cur_tid and tid not in attached:
+                    if user32.AttachThreadInput(cur_tid, tid, True):
+                        attached.append(tid)
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            user32.SetWindowPos(
+                hwnd,
+                wintypes.HWND(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+            )
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            user32.SetActiveWindow(hwnd)
+            ok = int(user32.GetForegroundWindow() or 0) == hwnd
+            if not ok:
+                user32.SwitchToThisWindow(hwnd, True)
+                ok = int(user32.GetForegroundWindow() or 0) == hwnd
+                return bool(ok) or bool(user32.IsWindow(hwnd))
+            return True
         finally:
-            if attached:
-                user32.AttachThreadInput(cur_tid, fg_tid, False)
+            for tid in attached:
+                user32.AttachThreadInput(cur_tid, tid, False)
     except Exception:
         logger.debug("Focus-window failed for %s", hwnd, exc_info=True)
         return False

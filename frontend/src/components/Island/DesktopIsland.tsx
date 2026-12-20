@@ -370,6 +370,11 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   });
   // Keep Windows desktop space reserved for the fixed full bar. Debounced so
   // dragging the height slider never spams SHAppBarMessage / WM_SETTINGCHANGE.
+  const appBarFlagsRef = useRef({
+    barStyle: appearance.bar_style,
+    autoHide: appearance.auto_hide_pill,
+    floating: isFloating,
+  });
   useEffect(() => {
     if (!isTauri()) return;
     let timer: number | null = null;
@@ -395,7 +400,18 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
         syncAppBar();
       }, 60);
     };
-    scheduleAppBar();
+    const previousFlags = appBarFlagsRef.current;
+    const discreteChanged =
+      previousFlags.barStyle !== appearance.bar_style ||
+      previousFlags.autoHide !== appearance.auto_hide_pill ||
+      previousFlags.floating !== isFloating;
+    appBarFlagsRef.current = {
+      barStyle: appearance.bar_style,
+      autoHide: appearance.auto_hide_pill,
+      floating: isFloating,
+    };
+    if (discreteChanged) syncAppBar();
+    else scheduleAppBar();
     let resolutionQuery: MediaQueryList | null = null;
     function onDprChange() {
       bindDpr();
@@ -455,6 +471,9 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
     tucked,
     notificationActive,
     notificationHeight,
+    instantShrinkKey: `${appearance.bar_style ?? 'notch'}:${
+      appearance.bar_placement ?? 'attached'
+    }`,
   });
   const showRevealSensor = tucked && appearance.auto_hide_pill && connected && !suspendAutoHide;
   const dropCopy =

@@ -21,9 +21,9 @@ use tauri::{AppHandle, Manager};
 
 #[cfg(windows)]
 mod native {
-    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+        GetWindowRect, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER, SWP_NOSIZE,
     };
 
     /// Moves and resizes the window without changing its Z-order or stealing
@@ -32,6 +32,15 @@ mod native {
     /// the document the user is working in.
     pub fn apply(hwnd: isize, x: i32, y: i32, width: i32, height: i32) {
         unsafe {
+            let mut rect: RECT = std::mem::zeroed();
+            if GetWindowRect(hwnd as HWND, &mut rect) != 0
+                && rect.left == x
+                && rect.top == y
+                && rect.right - rect.left == width
+                && rect.bottom - rect.top == height
+            {
+                return;
+            }
             SetWindowPos(
                 hwnd as HWND,
                 std::ptr::null_mut(),
@@ -43,11 +52,36 @@ mod native {
             );
         }
     }
+
+    /// Restores the window's top edge when the shell moved it behind our back.
+    pub fn reassert_top(hwnd: isize, target_y: i32) {
+        unsafe {
+            let mut rect: RECT = std::mem::zeroed();
+            if GetWindowRect(hwnd as HWND, &mut rect) == 0 || rect.top == target_y {
+                return;
+            }
+            SetWindowPos(
+                hwnd as HWND,
+                std::ptr::null_mut(),
+                rect.left,
+                target_y,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE,
+            );
+        }
+    }
 }
 
 #[cfg(not(windows))]
 mod native {
     pub fn apply(_hwnd: isize, _x: i32, _y: i32, _width: i32, _height: i32) {}
+    pub fn reassert_top(_hwnd: isize, _target_y: i32) {}
+}
+
+/// Restores the main overlay window's top edge to `target_y` if needed.
+pub fn reassert_top(hwnd: isize, target_y: i32) {
+    native::reassert_top(hwnd, target_y);
 }
 
 /// Places the main overlay window at a physical-pixel rectangle.

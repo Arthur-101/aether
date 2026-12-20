@@ -115,10 +115,6 @@ export function getOverlayGeometry(): OverlayGeometry {
   return geometry ?? fallbackGeometry();
 }
 
-function sameRect(a: OverlayGeometry, b: OverlayGeometry): boolean {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
-
 interface BoundsTarget extends OverlayGeometry {
   fullScreen: boolean;
   area: number;
@@ -209,6 +205,8 @@ interface UseOverlayBoundsOptions {
   notificationActive: boolean;
   /** Measured height of the notification column, in CSS pixels. */
   notificationHeight: number;
+  /** Changes when discrete bar style/placement switches should shrink at once. */
+  instantShrinkKey?: string;
 }
 
 interface OverlayScreen {
@@ -228,6 +226,7 @@ export function useOverlayBounds({
   tucked,
   notificationActive,
   notificationHeight,
+  instantShrinkKey,
 }: UseOverlayBoundsOptions): OverlayScreen {
   const [screen, setScreen] = useState<OverlayScreen>(() => {
     const initial = getOverlayGeometry();
@@ -255,6 +254,7 @@ export function useOverlayBounds({
   const appliedRef = useRef<OverlayGeometry | null>(null);
   const shrinkTimerRef = useRef<number | null>(null);
   const generationRef = useRef(0);
+  const lastInstantKeyRef = useRef(instantShrinkKey);
 
   const clearShrinkTimer = useCallback(() => {
     if (shrinkTimerRef.current === null) return;
@@ -276,7 +276,6 @@ export function useOverlayBounds({
         : { width: target.screenWidth, height: target.screenHeight }
     );
 
-    if (previous && sameRect(previous, target)) return;
     appliedRef.current = target;
     try {
       await invoke('set_overlay_bounds', {
@@ -315,10 +314,12 @@ export function useOverlayBounds({
       );
       if (cancelled || generation !== generationRef.current || !target) return;
 
+      const instant = instantShrinkKey !== lastInstantKeyRef.current;
+      lastInstantKeyRef.current = instantShrinkKey;
       const previous = appliedRef.current;
       const grows =
         !previous || target.fullScreen || target.area >= previous.width * previous.height;
-      if (grows) {
+      if (grows || instant) {
         void applyTarget(target);
         return;
       }
@@ -340,6 +341,7 @@ export function useOverlayBounds({
     applyTarget,
     clearShrinkTimer,
     fullScreen,
+    instantShrinkKey,
     metrics,
     notificationActive,
     notificationHeight,
@@ -378,7 +380,6 @@ export function useOverlayBounds({
       void applyTarget(target);
       return;
     }
-    if (sameRect(applied, target)) return;
     // Never cut a shrink that is waiting for the shell animation.
     if (shrinkTimerRef.current !== null && target.area < applied.width * applied.height) {
       return;
