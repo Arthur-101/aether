@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BookOpen,
   Camera,
   Check,
+  Copy,
   CornerDownLeft,
   Download,
   FolderOpen,
@@ -130,6 +133,25 @@ function rateDate(stamp: string): string {
   });
 }
 
+interface DictDefinition {
+  definition: string;
+  example?: string | null;
+}
+
+interface DictMeaning {
+  part_of_speech: string;
+  definitions: DictDefinition[];
+  synonyms?: string[];
+  antonyms?: string[];
+}
+
+interface DictEntry {
+  word: string;
+  phonetic?: string | null;
+  meanings: DictMeaning[];
+  source: 'cache' | 'pack' | 'api' | string;
+}
+
 const SPEED_TEST_DEFAULT = 12;
 const SPEED_TEST_MIN = 5;
 const SPEED_TEST_MAX = 60;
@@ -240,6 +262,10 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
   const [downloadJob, setDownloadJob] = useState<DownloadJob | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadStarting, setDownloadStarting] = useState(false);
+  const [dictEntry, setDictEntry] = useState<DictEntry | null>(null);
+  const [dictLoading, setDictLoading] = useState(false);
+  const [dictNotFound, setDictNotFound] = useState<string | null>(null);
+  const [dictCopied, setDictCopied] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const downloadsDirRef = useRef(downloadsDirectory);
@@ -875,6 +901,171 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     </div>
   ) : null;
 
+  const dictWord = parsed.kind === 'dictionary' ? parsed.word : null;
+  const dictExplicit = parsed.kind === 'dictionary' ? parsed.explicit : false;
+
+  useEffect(() => {
+    if (!dictWord || !open || submitted) {
+      setDictEntry(null);
+      setDictLoading(false);
+      setDictNotFound(null);
+      return;
+    }
+    if (!isTauri()) return;
+    let cancelled = false;
+    setDictNotFound(null);
+    const delay = dictExplicit ? 140 : 340;
+    const timer = window.setTimeout(() => {
+      setDictLoading(true);
+      void invoke<DictEntry | null>('lookup_word', {
+        word: dictWord,
+        allowOnline: true,
+      })
+        .then((entry) => {
+          if (cancelled) return;
+          setDictEntry(entry ?? null);
+          setDictNotFound(entry ? null : dictWord);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setDictEntry(null);
+          setDictNotFound(dictWord);
+        })
+        .finally(() => {
+          if (!cancelled) setDictLoading(false);
+        });
+    }, delay);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [dictWord, dictExplicit, open, submitted]);
+
+  const dictionaryPanel = (() => {
+    if (parsed.kind !== 'dictionary' || submitted) return null;
+    if (dictLoading && !dictEntry) {
+      return parsed.explicit ? (
+        <div className="flex items-center gap-2 px-4 py-3 text-[11px] text-[var(--aether-text-3)]">
+          <Loader2 size={12} className="animate-spin text-[var(--aether-accent-text)]" />
+          Looking up “{parsed.word}”…
+        </div>
+      ) : null;
+    }
+    if (!dictEntry) {
+      if (!parsed.explicit || !dictNotFound) return null;
+      return (
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <span className="text-[11px] text-[var(--aether-text-3)]">
+            No definition found for “{dictNotFound}”.
+          </span>
+          <button
+            type="button"
+            onClick={() => onAsk(`What does "${dictNotFound}" mean?`)}
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-[var(--aether-fill-2)] px-2.5 py-1 text-[10px] font-medium text-[var(--aether-text-1)] hover:bg-[var(--aether-fill-3)]"
+          >
+            <Sparkles size={10} className="text-[var(--aether-accent-text)]" />
+            Ask Aether
+          </button>
+        </div>
+      );
+    }
+    const firstDef = dictEntry.meanings[0]?.definitions[0]?.definition ?? '';
+    const sourceLabel =
+      dictEntry.source === 'pack'
+        ? 'Offline pack'
+        : dictEntry.source === 'cache'
+          ? 'Cached'
+          : 'Online';
+    const synonyms = Array.from(
+      new Set(dictEntry.meanings.flatMap((m) => m.synonyms ?? []))
+    ).slice(0, 6);
+    return (
+      <div className="border-t border-[var(--aether-line-soft)] px-4 pt-2.5 pb-3">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <BookOpen size={12} className="shrink-0 self-center text-[var(--aether-accent-text)]" />
+            <span className="truncate text-[14px] font-semibold text-[var(--aether-text-1)]">
+              {dictEntry.word}
+            </span>
+            {dictEntry.phonetic ? (
+              <span className="truncate font-mono text-[10.5px] text-[var(--aether-text-3)]">
+                {dictEntry.phonetic}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="rounded-md bg-[var(--aether-fill)] px-1.5 py-0.5 text-[8.5px] uppercase tracking-[0.1em] text-[var(--aether-text-3)]">
+              {sourceLabel}
+            </span>
+            <button
+              type="button"
+              title="Copy definition"
+              onClick={() => {
+                copy(`${dictEntry.word}: ${firstDef}`);
+                setDictCopied(true);
+                window.setTimeout(() => setDictCopied(false), 1200);
+              }}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--aether-text-3)] hover:bg-[var(--aether-fill-2)] hover:text-[var(--aether-text-1)]"
+            >
+              {dictCopied ? <Check size={11} /> : <Copy size={11} />}
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          {dictEntry.meanings.slice(0, 2).map((meaning, idx) => (
+            <div key={`${meaning.part_of_speech}-${idx}`} className="flex flex-col gap-1">
+              {meaning.part_of_speech ? (
+                <span className="text-[9.5px] font-medium uppercase tracking-[0.12em] text-[var(--aether-accent-text)]">
+                  {meaning.part_of_speech}
+                </span>
+              ) : null}
+              {meaning.definitions.slice(0, 2).map((def, di) => (
+                <div key={di} className="text-[11.5px] leading-snug text-[var(--aether-text-1)]">
+                  <p>{def.definition}</p>
+                  {def.example ? (
+                    <p className="mt-0.5 text-[10.5px] italic text-[var(--aether-text-3)]">
+                      “{def.example}”
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        {synonyms.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[9px] uppercase tracking-[0.12em] text-[var(--aether-text-4)]">
+              Similar
+            </span>
+            {synonyms.map((syn) => (
+              <button
+                key={syn}
+                type="button"
+                onClick={() => updateText(`define ${syn}`)}
+                className="rounded-md border border-[var(--aether-line-soft)] bg-[var(--aether-fill)] px-1.5 py-0.5 text-[10px] text-[var(--aether-text-2)] hover:bg-[var(--aether-fill-2)] hover:text-[var(--aether-text-1)]"
+              >
+                {syn}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="text-[9px] text-[var(--aether-text-4)]">
+            Enter asks Aether · define, def, word?, word mean
+          </p>
+          <button
+            type="button"
+            onClick={() => onAsk(`Explain "${dictEntry.word}" and give examples.`)}
+            className="flex items-center gap-1 rounded-lg bg-[var(--aether-fill)] px-2 py-1 text-[9.5px] font-medium text-[var(--aether-text-2)] hover:bg-[var(--aether-fill-2)] hover:text-[var(--aether-text-1)]"
+          >
+            <Sparkles size={10} className="text-[var(--aether-accent-text)]" />
+            Ask Aether
+          </button>
+        </div>
+      </div>
+    );
+  })();
+
   const urlDownloadPanel =
     parsed.kind === 'url' ? (
       <div className="px-3 pt-2 pb-3">
@@ -1130,6 +1321,8 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
     </div>
   ) : urlDownloadPanel ? (
     urlDownloadPanel
+  ) : dictionaryPanel ? (
+    dictionaryPanel
   ) : commandDownloadPanel ? (
     commandDownloadPanel
   ) : ranView ? (
@@ -1194,7 +1387,7 @@ export const UniversalInputBar: React.FC<UniversalInputBarProps> = ({
                 rows={1}
                 value={text}
                 spellCheck={false}
-                placeholder="Ask anything, 5 ft in cm, $100 in INR, or / for commands"
+                placeholder="Ask anything, define word, 5 ft in cm, $100 in INR, or /"
                 onChange={(event) => updateText(event.target.value)}
                 onKeyDown={onKeyDown}
                 className="focus-bare mt-0.5 max-h-[132px] w-full resize-none bg-transparent text-[13.5px] leading-6 text-[var(--aether-text-1)] outline-none placeholder:text-[var(--aether-text-4)]"

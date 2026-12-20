@@ -172,3 +172,17 @@ pub fn set_autostart(enabled: bool) -> Result<(), String> {
     }
     platform::set_enabled(enabled)
 }
+
+/// Registers the packaged app in the Windows Run key on startup when
+/// `general.start_on_startup` is enabled (or unset, since the default is on).
+/// Dev builds are skipped so they never register a broken localhost entry.
+pub fn sync_startup_default(enabled: bool) {
+    if tauri::is_dev() {
+        return;
+    }
+    if enabled {
+        if let Err(error) = platform::set_enabled(true) {
+            log::warn!("Could not register default startup entry: {error}");
+        }
+    }
+}

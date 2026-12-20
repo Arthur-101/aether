@@ -76,15 +76,17 @@ def test_load_merges_new_defaults_without_overwriting_user_values(app_dir):
 def test_general_defaults_are_written(app_dir):
     manager = ConfigManager()
 
-    assert manager.get("general", "start_on_startup") is False
+    assert manager.get("general", "start_on_startup") is True
     assert manager.get("general", "show_tray_icon") is True
     assert manager.get("general", "default_currency") == "USD"
     assert json.loads((app_dir / "config.json").read_text(encoding="utf-8"))[
         "general"
     ] == {
-        "start_on_startup": False,
+        "start_on_startup": True,
         "show_tray_icon": True,
         "default_currency": "USD",
+        "drop_target": "shelf",
+        "lazy_backend": False,
     }
 
 
@@ -109,6 +111,8 @@ def test_general_preferences_are_normalized(app_dir):
         "start_on_startup": True,
         "show_tray_icon": False,
         "default_currency": "INR",
+        "drop_target": "shelf",
+        "lazy_backend": False,
     }
 
 
@@ -122,7 +126,7 @@ def test_general_wrong_types_fall_back_to_defaults(app_dir):
 
     manager = ConfigManager()
 
-    assert manager.get("general", "start_on_startup") is False
+    assert manager.get("general", "start_on_startup") is True
     assert manager.get("general", "show_tray_icon") is True
     assert manager.get("general", "default_currency") == "USD"
 

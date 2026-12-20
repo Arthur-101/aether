@@ -6,6 +6,7 @@ mod appbar;
 mod autostart;
 mod backend;
 mod config;
+mod dictionary;
 mod external_window;
 mod mouse_tracker;
 mod overlay;
@@ -70,6 +71,8 @@ pub fn run() {
       backend::is_backend_running,
       config::read_config,
       config::update_config_value,
+      dictionary::lookup_word,
+      dictionary::dictionary_status,
       shelf::list_shelf,
       shelf::add_shelf_paths,
       shelf::remove_shelf_item,
@@ -142,6 +145,10 @@ pub fn run() {
       if let Err(error) = tray::install(app.handle()) {
         log::warn!("Could not create the Aether tray icon: {error}");
       }
+
+      // Default sign-in autostart to ON for packaged builds unless the user
+      // explicitly turned it off in Settings.
+      autostart::sync_startup_default(config::read_bool("general", "start_on_startup", true));
 
       // Release installers carry the daemon; skip startup when lazy_backend
       // is enabled so idle Aether runs natively without Python (~500 MB saved).

@@ -100,6 +100,20 @@
       "min_app_version": "0.1.0",
       "recommended": false,
       "description": "Video and audio downloads from YouTube, X/Twitter, Reddit, Instagram, TikTok, Vimeo, and 1,000+ sites. Optional: direct file, image, and video links work without it."
+    },
+    {
+      "id": "dictionary",
+      "name": "Reference · Dictionary",
+      "kind": "reference",
+      "backend": "",
+      "version": "2026.12.20",
+      "url": "https://github.com/Arthur-101/aether-packs/releases/download/dictionary-v2026.12.20/dictionary-2026.12.20.zip",
+      "sha256": "9dc5f89d23400b2c98283d7ef888b2ff68648e60bd84a6c3eec20062baa0f9b2",
+      "size": 5091919,
+      "installed_size": 26906277,
+      "min_app_version": "0.1.0",
+      "recommended": false,
+      "description": "Offline English dictionary (108,119 words, 37,491 examples) for Universal Input. Optional: online lookup works and caches words without it. Keywords: define <word>, def <word>, <word> mean/means, <word>?, or single word."
     }
   ]
 }

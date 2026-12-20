@@ -49,6 +49,7 @@ export type ParsedInput =
   | { kind: 'currency'; amount: number; from: string; to: string | null }
   | { kind: 'math'; expression: string }
   | { kind: 'url'; url: string }
+  | { kind: 'dictionary'; word: string; explicit: boolean }
   | { kind: 'text'; text: string };
 
 export interface UnitDef {
@@ -483,6 +484,53 @@ export function parseUrlInput(text: string): string | null {
   }
 }
 
+const SKIP_SINGLE_WORDS = new Set([
+  'hi', 'hey', 'hello', 'sup', 'yo', 'bye', 'goodbye', 'yes', 'no', 'yep', 'nope',
+  'ok', 'okay', 'sure', 'thanks', 'thank', 'thx', 'please', 'pls', 'help', 'test',
+  'who', 'what', 'when', 'where', 'why', 'how', 'stop', 'cancel', 'quit', 'exit',
+]);
+
+function isWordToken(raw: string): boolean {
+  return /^[a-zA-Z][a-zA-Z'-]{0,31}$/.test(raw);
+}
+
+/**
+ * Matches dictionary lookup forms:
+ *   - `define <word>`, `def <word>`
+ *   - `meaning of <word>`, `what does <word> mean[?]`
+ *   - `<word> mean[s][?]`
+ *   - `<word>?`
+ *   - single alphabetic word (length 3-32, not a common chat greeting)
+ */
+export function parseDictionaryInput(
+  text: string
+): { word: string; explicit: boolean } | null {
+  const raw = text.trim();
+  if (!raw || raw.length > 80) return null;
+
+  const prefix = raw.match(/^(?:define|def|meaning\s+of)\s+([a-zA-Z][a-zA-Z'-]{0,31})\??$/i);
+  if (prefix) return { word: prefix[1].toLowerCase(), explicit: true };
+
+  const whatDoes = raw.match(/^what\s+does\s+([a-zA-Z][a-zA-Z'-]{0,31})\s+means?\??$/i);
+  if (whatDoes) return { word: whatDoes[1].toLowerCase(), explicit: true };
+
+  const suffix = raw.match(/^([a-zA-Z][a-zA-Z'-]{0,31})\s+means?\??$/i);
+  if (suffix) return { word: suffix[1].toLowerCase(), explicit: true };
+
+  if (raw.endsWith('?')) {
+    const candidate = raw.slice(0, -1).trim();
+    if (isWordToken(candidate) && candidate.length >= 2) {
+      return { word: candidate.toLowerCase(), explicit: true };
+    }
+    return null;
+  }
+
+  if (isWordToken(raw) && raw.length >= 3 && !SKIP_SINGLE_WORDS.has(raw.toLowerCase())) {
+    return { word: raw.toLowerCase(), explicit: false };
+  }
+  return null;
+}
+
 export function parseInputBar(text: string): ParsedInput {
   const trimmed = text.trim();
   if (!trimmed) return { kind: 'empty' };
@@ -510,6 +558,9 @@ export function parseInputBar(text: string): ParsedInput {
   if (currency) return { kind: 'currency', ...currency };
 
   if (looksLikeMath(trimmed)) return { kind: 'math', expression: trimmed };
+
+  const dict = parseDictionaryInput(trimmed);
+  if (dict) return { kind: 'dictionary', ...dict };
 
   return { kind: 'text', text: trimmed };
 }

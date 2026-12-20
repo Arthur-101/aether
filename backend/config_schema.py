@@ -50,7 +50,7 @@ MAX_BRAND_NAME_LENGTH = 24
 DROP_TARGETS = ("shelf", "chat")
 
 DEFAULT_GENERAL: Dict[str, Any] = {
-    "start_on_startup": False,
+    "start_on_startup": True,
     "show_tray_icon": True,
     # Target for the universal input bar's shorthand conversions (`$1`).
     "default_currency": "USD",
