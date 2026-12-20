@@ -6,8 +6,10 @@ mod appbar;
 mod autostart;
 mod backend;
 mod external_window;
+mod mouse_tracker;
 mod overlay;
 mod settings_window;
+mod telemetry;
 mod tray;
 mod webview_memory;
 mod widgets;
@@ -78,6 +80,7 @@ pub fn run() {
       tray::set_tray_visible,
       settings_window::open_settings_window,
       settings_window::close_settings_window,
+      telemetry::get_native_telemetry,
       webview_memory::set_webview_memory_level,
       widgets::sync_widgets,
       widgets::ensure_on_top,
@@ -125,6 +128,8 @@ pub fn run() {
       // window changes.
       widgets::install_repaint_hook();
       windows_bar::install_hook(app.handle());
+      telemetry::start_emitter(app.handle());
+      mouse_tracker::start_tracker(app.handle());
 
       if let Some(window) = app.get_webview_window("main") {
         webview_memory::apply_to_window(&window, true);

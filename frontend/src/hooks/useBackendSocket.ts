@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
-import { emit } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import type {
   AppConfig,
   AttachmentItem,
@@ -168,6 +168,47 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
     mouseListenersRef.current.add(cb);
     return () => mouseListenersRef.current.delete(cb);
   }, []);
+
+  // In Tauri, receive base CPU/RAM/uptime telemetry and global cursor position
+  // directly from native Rust threads instead of relying on Python WS events.
+  useEffect(() => {
+    if (!isTauri() || role !== 'main') return;
+    let cancelled = false;
+    const unlisteners: Array<() => void> = [];
+
+    void listen<{
+      cpu_percent: number;
+      ram_percent: number;
+      ram_used_gb: number;
+      ram_total_gb: number;
+      uptime_seconds: number;
+      cpu_threads: number;
+    }>('aether:telemetry', (event) => {
+      if (cancelled || !event.payload) return;
+      setSystemStats((prev) => ({ ...(prev ?? EMPTY_STATS), ...event.payload }));
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisteners.push(fn);
+      })
+      .catch(() => undefined);
+
+    void listen<{ x: number; y: number }>('aether:mouse-position', (event) => {
+      if (cancelled || !event.payload) return;
+      const { x, y } = event.payload;
+      mouseListenersRef.current.forEach((cb) => cb(x, y));
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisteners.push(fn);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      for (const fn of unlisteners) fn();
+    };
+  }, [role]);
 
   const { connected, sendEvent } = useSocketConnection((raw) => {
     try {
@@ -587,7 +628,9 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
           setHotkeyCapture({ keys: String(payload.keys || ''), at: Date.now() });
           break;
         case 'MOUSE_POSITION':
-          mouseListenersRef.current.forEach((cb) => cb(payload.x, payload.y));
+          if (!isTauri()) {
+            mouseListenersRef.current.forEach((cb) => cb(payload.x, payload.y));
+          }
           break;
       }
     } catch (e) {
