@@ -176,14 +176,7 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
     let cancelled = false;
     const unlisteners: Array<() => void> = [];
 
-    void listen<{
-      cpu_percent: number;
-      ram_percent: number;
-      ram_used_gb: number;
-      ram_total_gb: number;
-      uptime_seconds: number;
-      cpu_threads: number;
-    }>('aether:telemetry', (event) => {
+    void listen<Partial<SystemStats>>('aether:telemetry', (event) => {
       if (cancelled || !event.payload) return;
       setSystemStats((prev) => ({ ...(prev ?? EMPTY_STATS), ...event.payload }));
     })
