@@ -74,9 +74,24 @@ async function shelfRequest<T>(
   method: 'GET' | 'POST' | 'DELETE' = 'GET',
   body?: unknown
 ): Promise<T> {
-  if (isTauri() && suffix !== '/pick') {
+  if (isTauri()) {
     if (suffix === '' && method === 'GET') {
       return (await invoke<T>('list_shelf')) as T;
+    }
+    if (suffix === '/pick' && method === 'POST') {
+      const picked = await invoke<string | null>('pick_native_path', {
+        kind: 'file',
+        filter: 'all',
+        title: 'Add to Shelf',
+      });
+      if (!picked) {
+        const list = await invoke<ShelfPayload>('list_shelf');
+        return { ...list, cancelled: true } as T;
+      }
+      const list = await invoke<ShelfPayload>('add_shelf_paths', {
+        paths: [picked],
+      });
+      return { ...list, cancelled: false } as T;
     }
     if (suffix === '/add' && method === 'POST') {
       const paths = (body as { paths?: string[] } | undefined)?.paths ?? [];

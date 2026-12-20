@@ -1,6 +1,8 @@
 /**
- * Aether system helpers for native Windows dialogs.
+ * Aether system helpers for native Windows dialogs and temp cleanup.
  */
+
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 const API_BASE = 'http://127.0.0.1:8765';
 
@@ -17,6 +19,13 @@ export async function pickNativePath(
   placement?: NativeDialogPlacement
 ): Promise<string | null> {
   try {
+    if (isTauri()) {
+      const picked = await invoke<string | null>('pick_native_path', {
+        kind,
+        filter,
+      });
+      return typeof picked === 'string' && picked.length > 0 ? picked : null;
+    }
     const params = new URLSearchParams({ kind, filter });
     if (placement) {
       params.set('x', String(Math.round(placement.x)));
@@ -42,9 +51,13 @@ export interface TempCleanResult {
   skipped: number;
 }
 
-/** Sweeps %TEMP% on the daemon side; null when the daemon could not run it. */
+/** Sweeps %TEMP% natively in Rust (or via daemon outside Tauri). */
 export async function cleanTempFiles(): Promise<TempCleanResult | null> {
   try {
+    if (isTauri()) {
+      const data = await invoke<TempCleanResult>('clean_temp_files');
+      return typeof data?.freed_bytes === 'number' ? data : null;
+    }
     const response = await fetch(`${API_BASE}/api/system/clean-temp`, {
       method: 'POST',
     });
