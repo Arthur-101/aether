@@ -4,6 +4,8 @@
  */
 
 import { useCallback } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { emit } from '@tauri-apps/api/event';
 import type {
   AppConfig,
   AttachmentItem,
@@ -472,8 +474,21 @@ export function useBackendActions(
   );
 
   const runPowerAction = useCallback(
-    (action: PowerAction, confirm = false) =>
-      sendEvent({ type: 'POWER_ACTION', payload: { action, confirm } }),
+    (action: PowerAction, confirm = false) => {
+      if (isTauri()) {
+        void invoke('run_power_action', { action, confirm })
+          .then((result) => emit('aether:power-result', result))
+          .catch((error) =>
+            emit('aether:power-result', {
+              ok: false,
+              action,
+              message: String(error),
+            })
+          );
+        return;
+      }
+      sendEvent({ type: 'POWER_ACTION', payload: { action, confirm } });
+    },
     [sendEvent]
   );
 

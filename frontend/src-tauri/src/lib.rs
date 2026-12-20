@@ -8,7 +8,9 @@ mod backend;
 mod external_window;
 mod mouse_tracker;
 mod overlay;
+mod power;
 mod settings_window;
+mod shelf;
 mod telemetry;
 mod tray;
 mod webview_memory;
@@ -75,8 +77,15 @@ pub fn run() {
       external_window::remember_foreground_window,
       external_window::restore_foreground_window,
       overlay::set_overlay_bounds,
+      power::run_power_action,
       backend::reap_backend_for_update,
       backend::resume_backend_after_failed_update,
+      shelf::list_shelf,
+      shelf::add_shelf_paths,
+      shelf::remove_shelf_item,
+      shelf::clear_shelf,
+      shelf::copy_shelf_files,
+      shelf::reveal_shelf_path,
       tray::set_tray_visible,
       settings_window::open_settings_window,
       settings_window::close_settings_window,

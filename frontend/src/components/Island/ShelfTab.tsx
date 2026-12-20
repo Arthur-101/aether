@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import {
   Check,
@@ -73,6 +74,31 @@ async function shelfRequest<T>(
   method: 'GET' | 'POST' | 'DELETE' = 'GET',
   body?: unknown
 ): Promise<T> {
+  if (isTauri() && suffix !== '/pick') {
+    if (suffix === '' && method === 'GET') {
+      return (await invoke<T>('list_shelf')) as T;
+    }
+    if (suffix === '/add' && method === 'POST') {
+      const paths = (body as { paths?: string[] } | undefined)?.paths ?? [];
+      return (await invoke<T>('add_shelf_paths', { paths })) as T;
+    }
+    if (suffix === '' && method === 'DELETE') {
+      return (await invoke<T>('clear_shelf')) as T;
+    }
+    if (suffix.startsWith('/') && method === 'DELETE') {
+      return (await invoke<T>('remove_shelf_item', { id: suffix.slice(1) })) as T;
+    }
+    if (suffix === '/copy' && method === 'POST') {
+      const paths = (body as { paths?: string[] } | undefined)?.paths ?? [];
+      const count = await invoke<number>('copy_shelf_files', { paths });
+      return { ok: true, count } as T;
+    }
+    if (suffix === '/reveal' && method === 'POST') {
+      const path = (body as { path?: string } | undefined)?.path ?? '';
+      await invoke('reveal_shelf_path', { path });
+      return { ok: true } as T;
+    }
+  }
   const response = await fetch(`${API_BASE}/api/shelf${suffix}`, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },

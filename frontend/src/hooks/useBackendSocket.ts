@@ -57,19 +57,17 @@ const EMPTY_STATS: SystemStats = { cpu_percent: 0, ram_percent: 0, disk_percent:
 
 function mergeStats(prev: SystemStats | null, patch: Partial<SystemStats>): SystemStats {
   const base = prev ?? EMPTY_STATS;
-  const merged = { ...base, ...patch } as SystemStats;
-  for (const key of [
-    'gpu_percent',
-    'gpu_name',
-    'gpu_vram_gb',
-    'gpu_vram_used_gb',
-    'gpu_vram_total_gb',
-    'gpu_temp_c',
-  ] as const) {
-    if (patch[key] == null && base[key] != null) {
-      (merged as Record<string, unknown>)[key] = base[key];
-    }
+  const merged: SystemStats = { ...base, ...patch };
+  if (patch.gpu_percent == null && base.gpu_percent != null) merged.gpu_percent = base.gpu_percent;
+  if (patch.gpu_name == null && base.gpu_name != null) merged.gpu_name = base.gpu_name;
+  if (patch.gpu_vram_gb == null && base.gpu_vram_gb != null) merged.gpu_vram_gb = base.gpu_vram_gb;
+  if (patch.gpu_vram_used_gb == null && base.gpu_vram_used_gb != null) {
+    merged.gpu_vram_used_gb = base.gpu_vram_used_gb;
   }
+  if (patch.gpu_vram_total_gb == null && base.gpu_vram_total_gb != null) {
+    merged.gpu_vram_total_gb = base.gpu_vram_total_gb;
+  }
+  if (patch.gpu_temp_c == null && base.gpu_temp_c != null) merged.gpu_temp_c = base.gpu_temp_c;
   return merged;
 }
 
@@ -208,6 +206,16 @@ export function useBackendSocket(options?: { role?: 'main' | 'settings' }) {
       if (cancelled || !event.payload) return;
       const { x, y } = event.payload;
       mouseListenersRef.current.forEach((cb) => cb(x, y));
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisteners.push(fn);
+      })
+      .catch(() => undefined);
+
+    void listen<PowerActionResult>('aether:power-result', (event) => {
+      if (cancelled || !event.payload) return;
+      setPowerResult(event.payload);
     })
       .then((fn) => {
         if (cancelled) fn();
