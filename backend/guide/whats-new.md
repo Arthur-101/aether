@@ -12,6 +12,47 @@
      that already synced that section keeps its old copy, since sections are
      only ever added; delete its "What's New" note to re-sync from scratch. -->
 
+## Unreleased — 21 December 2026
+
+### Full Top Bar mode
+- Switch between the classic **Notch** and a full-width **Full Top Bar** in **Settings → Appearance**, with **Attached** or **Floating** placement.
+- Shows live open windows on the left (click to raise and focus, minimized windows stay dimmed), your centered clock flanked by stacked taskbar app icons that expand on hover, and CPU / GPU / TEMP / RAM readouts on the right.
+- Reserves desktop space cleanly with zero gap when auto-hide is off, and releases it when auto-hide is on.
+
+![Full Top Bar with active windows, stacked taskbar dock, and live CPU/GPU/TEMP/RAM readouts](assets/whats-new-1.2-fullbar.png)
+
+### Shelf tab & native drag-out
+- New **Shelf** tab for temporary file references (manual cleanup, no duplicate copies), with **Grid** and **List** views, image thumbnails, paste-a-path input, Copy all, Reveal in Explorer, and a drop gulp animation.
+- **Drag files straight out of the Shelf**: hold and drag any item to collapse the overlay and carry the real Windows file on your cursor into Explorer, Discord, browsers, or any app.
+- Choose whether files dropped onto the pill go to **Shelf** (default) or **Quick Chat**.
+
+### Link downloads (direct + yt-dlp)
+- Paste any image, video, or file link in **Universal Input** or at the top of the **Shelf** tab to download straight to your configured folder, with progress shown in the pill even when collapsed.
+- Optional **Media · yt-dlp** component pack adds downloads from YouTube, X/Twitter, Reddit, Instagram, TikTok, Vimeo, and 1,000+ sites.
+
+### Offline-first Dictionary (Universal Input)
+- Look up definitions directly inside Universal Input with `define <word>`, `def <word>`, `meaning of <word>`, `<word> mean/means`, `<word>?`, or any single word.
+- Works offline with the new optional **Reference · Dictionary** pack (`aether-packs`, 108,119 words & 37,491 examples, ~4.9 MB download), falling back to the free online API and caching every lookup locally.
+
+### Media frame widget (sizes, shapes & reposition)
+- Pin up to **4** images or looping muted videos onto your desktop.
+- Choose from **5 preset dimensions** (`Landscape`, `Square`, `Portrait`, `Wide`, `Large`) plus **Custom** width/height (`80–960 × 80–720 px`).
+- Choose from **8 shapes** (`Rounded`, `Circle`, `Squircle`, `Pill`, `Arch`, `Clover`, `Cookie`, `Flower`), with smooth CSS mask clipping so hardware-accelerated videos clip cleanly in every shape.
+- Hover a frame and click **Move** to drag and reposition the image or video inside the shape (`object-position`, saved per widget), with **Reset** and **Done**.
+
+![Organic Material-style shapes for Media frame widgets: Clover, Cookie, Flower, and Squircle](assets/whats-new-1.2-shapes.png)
+
+### Native Rust migration & lower memory
+- Moved window bar listing/focusing, CPU/RAM/GPU/Disk telemetry (including optional **GPU temperature** readout), global cursor tracking, taskbar pins, config preloading, Shelf storage/clipboard/reveal, native file picker, and temp cleanup into native Rust.
+- Trimmed WebView2 startup memory with lazy-loaded island tabs, pre-rasterized grain tile, `SetMemoryUsageTargetLevel(LOW)` when collapsed, and consolidated WebView2 browser flags.
+- Added an optional **Lazy-start AI backend** toggle in **Settings → General** (kept **off** by default for new users so hotkeys and thumbnails are ready immediately).
+
+### Redesign, shortcuts & fixes
+- Redesigned **Settings** as a normal standalone window (no longer stuck always-on-top or sharing the overlay's surface styling).
+- Fixed the WebView2 OOM crash caused by the old 64 MB JS heap cap on the shared renderer.
+- Fixed click-through and auto-hide locking up when the Python backend is stopped.
+- New users default to **Start Aether when I sign in** on (packaged builds only; dev builds are never registered).
+
 ## 1.1.0 — 22 November 2026
 
 ### One bar for everything (Alt+Space)

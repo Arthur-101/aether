@@ -79,6 +79,7 @@ pub fn run() {
       shelf::clear_shelf,
       shelf::copy_shelf_files,
       shelf::reveal_shelf_path,
+      shelf::start_shelf_drag,
       taskbar::list_taskbar_apps,
       taskbar::launch_taskbar_app,
       telemetry::get_native_telemetry,

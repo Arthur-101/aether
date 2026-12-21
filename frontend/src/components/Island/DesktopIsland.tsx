@@ -518,6 +518,14 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
     setActiveTab('notes');
   }, [notesTabRequest, onExpandedChange]);
 
+  // Native Shelf drag-out collapses the overlay so the file on the cursor can
+  // be dropped straight onto whichever app sits underneath.
+  useEffect(() => {
+    const collapse = () => onExpandedChange(false);
+    window.addEventListener('aether:collapse-overlay', collapse);
+    return () => window.removeEventListener('aether:collapse-overlay', collapse);
+  }, [onExpandedChange]);
+
   const browseForAsk = async () => {
     const filePath = await pickNativePath('file', 'all');
     if (filePath) onAskFile(filePath);

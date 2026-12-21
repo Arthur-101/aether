@@ -214,6 +214,237 @@ mod native {
             apidl: *const *const std::ffi::c_void,
             dw_flags: u32,
         ) -> i32;
+        fn SHCreateItemFromParsingName(
+            psz_path: *const u16,
+            pbc: *mut std::ffi::c_void,
+            riid: *const Guid,
+            ppv: *mut *mut std::ffi::c_void,
+        ) -> i32;
+    }
+
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn OleInitialize(pv_reserved: *mut std::ffi::c_void) -> i32;
+        fn OleUninitialize();
+        fn DoDragDrop(
+            p_data_obj: *mut std::ffi::c_void,
+            p_drop_source: *mut std::ffi::c_void,
+            dw_ok_effects: u32,
+            pdw_effect: *mut u32,
+        ) -> i32;
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    struct Guid {
+        data1: u32,
+        data2: u16,
+        data3: u16,
+        data4: [u8; 8],
+    }
+
+    const IID_IUNKNOWN: Guid = Guid {
+        data1: 0x0000_0000,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
+    const IID_IDROPSOURCE: Guid = Guid {
+        data1: 0x0000_0121,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
+    const IID_IDATAOBJECT: Guid = Guid {
+        data1: 0x0000_010E,
+        data2: 0x0000,
+        data3: 0x0000,
+        data4: [0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46],
+    };
+    const IID_ISHELLITEM: Guid = Guid {
+        data1: 0x4382_6D1E,
+        data2: 0xE718,
+        data3: 0x42EE,
+        data4: [0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE],
+    };
+    const BHID_DATAOBJECT: Guid = Guid {
+        data1: 0xB8C0_BD9F,
+        data2: 0xED24,
+        data3: 0x455C,
+        data4: [0x83, 0xE6, 0xD5, 0x39, 0x0C, 0x4F, 0xE8, 0xC4],
+    };
+
+    const S_OK: i32 = 0;
+    const E_NOINTERFACE: i32 = 0x8000_4002u32 as i32;
+    const DRAGDROP_S_DROP: i32 = 0x0004_0100;
+    const DRAGDROP_S_CANCEL: i32 = 0x0004_0101;
+    const DRAGDROP_S_USEDEFAULTCURSORS: i32 = 0x0004_0102;
+    const MK_LBUTTON: u32 = 0x0001;
+    const DROPEFFECT_COPY: u32 = 1;
+    const DROPEFFECT_LINK: u32 = 4;
+
+    #[repr(C)]
+    struct IUnknownVtbl {
+        query_interface: unsafe extern "system" fn(
+            *mut std::ffi::c_void,
+            *const Guid,
+            *mut *mut std::ffi::c_void,
+        ) -> i32,
+        add_ref: unsafe extern "system" fn(*mut std::ffi::c_void) -> u32,
+        release: unsafe extern "system" fn(*mut std::ffi::c_void) -> u32,
+    }
+
+    #[repr(C)]
+    struct IShellItemVtbl {
+        base: IUnknownVtbl,
+        bind_to_handler: unsafe extern "system" fn(
+            *mut std::ffi::c_void,
+            *mut std::ffi::c_void,
+            *const Guid,
+            *const Guid,
+            *mut *mut std::ffi::c_void,
+        ) -> i32,
+    }
+
+    #[repr(C)]
+    struct IDropSourceVtbl {
+        base: IUnknownVtbl,
+        query_continue_drag:
+            unsafe extern "system" fn(*mut std::ffi::c_void, i32, u32) -> i32,
+        give_feedback: unsafe extern "system" fn(*mut std::ffi::c_void, u32) -> i32,
+    }
+
+    #[repr(C)]
+    struct DropSource {
+        vtbl: *const IDropSourceVtbl,
+        refs: std::sync::atomic::AtomicU32,
+    }
+
+    unsafe extern "system" fn ds_query_interface(
+        this: *mut std::ffi::c_void,
+        riid: *const Guid,
+        ppv: *mut *mut std::ffi::c_void,
+    ) -> i32 {
+        unsafe {
+            if riid.is_null() || ppv.is_null() {
+                return E_NOINTERFACE;
+            }
+            let iid = *riid;
+            if iid == IID_IUNKNOWN || iid == IID_IDROPSOURCE {
+                *ppv = this;
+                ds_add_ref(this);
+                S_OK
+            } else {
+                *ppv = std::ptr::null_mut();
+                E_NOINTERFACE
+            }
+        }
+    }
+
+    unsafe extern "system" fn ds_add_ref(this: *mut std::ffi::c_void) -> u32 {
+        unsafe {
+            let src = &*(this as *mut DropSource);
+            src.refs.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+        }
+    }
+
+    unsafe extern "system" fn ds_release(this: *mut std::ffi::c_void) -> u32 {
+        unsafe {
+            let src = &*(this as *mut DropSource);
+            let prev = src.refs.fetch_sub(1, std::sync::atomic::Ordering::Release);
+            if prev == 1 {
+                std::sync::atomic::fence(std::sync::atomic::Ordering::Acquire);
+                drop(Box::from_raw(this as *mut DropSource));
+            }
+            prev - 1
+        }
+    }
+
+    unsafe extern "system" fn ds_query_continue_drag(
+        _this: *mut std::ffi::c_void,
+        f_escape_pressed: i32,
+        grf_key_state: u32,
+    ) -> i32 {
+        if f_escape_pressed != 0 {
+            DRAGDROP_S_CANCEL
+        } else if (grf_key_state & MK_LBUTTON) == 0 {
+            DRAGDROP_S_DROP
+        } else {
+            S_OK
+        }
+    }
+
+    unsafe extern "system" fn ds_give_feedback(
+        _this: *mut std::ffi::c_void,
+        _dw_effect: u32,
+    ) -> i32 {
+        DRAGDROP_S_USEDEFAULTCURSORS
+    }
+
+    static DROP_SOURCE_VTBL: IDropSourceVtbl = IDropSourceVtbl {
+        base: IUnknownVtbl {
+            query_interface: ds_query_interface,
+            add_ref: ds_add_ref,
+            release: ds_release,
+        },
+        query_continue_drag: ds_query_continue_drag,
+        give_feedback: ds_give_feedback,
+    };
+
+    /// Starts a real native OLE file drag (`DoDragDrop`) on a dedicated STA
+    /// thread so the overlay can collapse immediately while the file rides on
+    /// the user's cursor until dropped onto Explorer, Discord, browsers, etc.
+    pub fn start_drag(path: &Path) -> Result<(), String> {
+        let norm = path.to_string_lossy().replace('/', "\\");
+        let wide: Vec<u16> = norm.encode_utf16().chain(std::iter::once(0)).collect();
+        thread::spawn(move || unsafe {
+            let hr_ole = OleInitialize(std::ptr::null_mut());
+            if hr_ole < 0 {
+                log::warn!("OleInitialize failed for shelf drag: {hr_ole:#x}");
+                return;
+            }
+            let mut shell_item: *mut std::ffi::c_void = std::ptr::null_mut();
+            let hr_item = SHCreateItemFromParsingName(
+                wide.as_ptr(),
+                std::ptr::null_mut(),
+                &IID_ISHELLITEM,
+                &mut shell_item,
+            );
+            if hr_item == 0 && !shell_item.is_null() {
+                let mut data_obj: *mut std::ffi::c_void = std::ptr::null_mut();
+                let vtbl = &*(*(shell_item as *mut *const IShellItemVtbl));
+                let hr_data = (vtbl.bind_to_handler)(
+                    shell_item,
+                    std::ptr::null_mut(),
+                    &BHID_DATAOBJECT,
+                    &IID_IDATAOBJECT,
+                    &mut data_obj,
+                );
+                if hr_data == 0 && !data_obj.is_null() {
+                    let drop_src = Box::into_raw(Box::new(DropSource {
+                        vtbl: &DROP_SOURCE_VTBL,
+                        refs: std::sync::atomic::AtomicU32::new(1),
+                    })) as *mut std::ffi::c_void;
+                    let mut effect: u32 = 0;
+                    let _ = DoDragDrop(
+                        data_obj,
+                        drop_src,
+                        DROPEFFECT_COPY | DROPEFFECT_LINK,
+                        &mut effect,
+                    );
+                    ds_release(drop_src);
+                    let data_vtbl = &*(*(data_obj as *mut *const IUnknownVtbl));
+                    (data_vtbl.release)(data_obj);
+                } else {
+                    log::warn!("IShellItem::BindToHandler failed for shelf drag: {hr_data:#x}");
+                }
+                (vtbl.base.release)(shell_item);
+            } else {
+                log::warn!("SHCreateItemFromParsingName failed for shelf drag: {hr_item:#x}");
+            }
+            OleUninitialize();
+        });
+        Ok(())
     }
 
     const CF_HDROP: u32 = 15;
@@ -315,6 +546,9 @@ mod native {
     }
     pub fn reveal_path(_path: &Path) -> Result<(), String> {
         Err("Revealing files is only available on Windows.".to_string())
+    }
+    pub fn start_drag(_path: &Path) -> Result<(), String> {
+        Err("Dragging files is only available on Windows.".to_string())
     }
 }
 
@@ -421,4 +655,17 @@ pub fn reveal_shelf_path(path: String) -> Result<(), String> {
         return Err("Path not found.".to_string());
     }
     native::reveal_path(&abs)
+}
+
+#[tauri::command]
+pub fn start_shelf_drag(path: String) -> Result<(), String> {
+    let cleaned = clean_path(&path);
+    if cleaned.is_empty() {
+        return Err("Path not found.".to_string());
+    }
+    let abs = absolute_path(&cleaned);
+    if !abs.exists() {
+        return Err("Path not found.".to_string());
+    }
+    native::start_drag(&abs)
 }

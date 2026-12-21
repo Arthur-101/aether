@@ -257,6 +257,7 @@ export const ShelfTab: React.FC = () => {
     shelfRequest<ShelfPayload>('')
       .then((data) => {
         setItems(data.items);
+        setFailedThumbs({});
         setError(null);
       })
       .catch(() => {
@@ -743,21 +744,57 @@ export const ShelfTab: React.FC = () => {
                   </button>
                 </>
               );
-              const dragProps = {
-                draggable: true,
-                onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
-                  event.dataTransfer.setData('text/plain', item.path);
-                  event.dataTransfer.setData('text/uri-list', toFileUri(item.path));
-                  event.dataTransfer.effectAllowed = 'copy' as const;
-                },
+              const startNativeDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+                if (!item.exists || event.button !== 0) return;
+                if ((event.target as HTMLElement | null)?.closest('button, a, input')) return;
+                const startX = event.clientX;
+                const startY = event.clientY;
+                let launched = false;
+
+                const onMove = (move: PointerEvent) => {
+                  if (launched) return;
+                  const dist = Math.hypot(move.clientX - startX, move.clientY - startY);
+                  if (dist < 6) return;
+                  launched = true;
+                  cleanup();
+                  // Collapse the overlay first so the drop target underneath is exposed.
+                  window.dispatchEvent(new Event('aether:collapse-overlay'));
+                  void invoke('start_shelf_drag', { path: item.path }).catch(() => {
+                    setError('Could not start dragging that file.');
+                  });
+                };
+
+                const cleanup = () => {
+                  window.removeEventListener('pointermove', onMove);
+                  window.removeEventListener('pointerup', cleanup);
+                  window.removeEventListener('pointercancel', cleanup);
+                };
+
+                window.addEventListener('pointermove', onMove);
+                window.addEventListener('pointerup', cleanup);
+                window.addEventListener('pointercancel', cleanup);
               };
+
+              const dragProps = isTauri()
+                ? {
+                    onPointerDown: startNativeDrag,
+                  }
+                : {
+                    draggable: true,
+                    onDragStart: (event: React.DragEvent<HTMLDivElement>) => {
+                      event.dataTransfer.setData('text/plain', item.path);
+                      event.dataTransfer.setData('text/uri-list', toFileUri(item.path));
+                      event.dataTransfer.effectAllowed = 'copy' as const;
+                    },
+                  };
 
               if (viewMode === 'grid') {
                 return (
                   <div
                     key={item.id}
                     {...dragProps}
-                    className="group relative flex min-w-0 flex-col gap-1 rounded-xl border border-[var(--aether-line-soft)] p-1.5 transition hover:border-[var(--aether-line)] hover:bg-[var(--aether-fill)]"
+                    title={item.exists ? 'Drag out to drop anywhere' : item.name}
+                    className="group relative flex min-w-0 cursor-grab select-none flex-col gap-1 rounded-xl border border-[var(--aether-line-soft)] p-1.5 transition hover:border-[var(--aether-line)] hover:bg-[var(--aether-fill)] active:cursor-grabbing"
                   >
                     <div className="relative h-24 w-full overflow-hidden rounded-lg border border-[var(--aether-line)] bg-[var(--aether-fill)]">
                       {hasThumb ? (
@@ -765,10 +802,11 @@ export const ShelfTab: React.FC = () => {
                           src={item.thumbnail_url ?? undefined}
                           loading="lazy"
                           alt=""
+                          draggable={false}
                           onError={() =>
                             setFailedThumbs((prev) => ({ ...prev, [item.id]: true }))
                           }
-                          className="h-full w-full object-cover"
+                          className="pointer-events-none h-full w-full object-cover"
                         />
                       ) : (
                         <div className="grid h-full w-full place-items-center">
@@ -806,17 +844,19 @@ export const ShelfTab: React.FC = () => {
                 <div
                   key={item.id}
                   {...dragProps}
-                  className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-[var(--aether-fill)]"
+                  title={item.exists ? 'Drag out to drop anywhere' : item.name}
+                  className="group flex cursor-grab select-none items-center gap-2.5 rounded-lg px-2 py-1.5 transition hover:bg-[var(--aether-fill)] active:cursor-grabbing"
                 >
                   {hasThumb ? (
                     <img
                       src={item.thumbnail_url ?? undefined}
                       loading="lazy"
                       alt=""
+                      draggable={false}
                       onError={() =>
                         setFailedThumbs((prev) => ({ ...prev, [item.id]: true }))
                       }
-                      className="h-12 w-12 shrink-0 rounded-lg border border-[var(--aether-line)] object-cover"
+                      className="pointer-events-none h-12 w-12 shrink-0 rounded-lg border border-[var(--aether-line)] object-cover"
                     />
                   ) : (
                     <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-[var(--aether-line-soft)] bg-[var(--aether-fill)]">
