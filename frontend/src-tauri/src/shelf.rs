@@ -391,18 +391,39 @@ mod native {
         give_feedback: ds_give_feedback,
     };
 
-    /// Starts a real native OLE file drag (`DoDragDrop`) on a dedicated STA
-    /// thread so the overlay can collapse immediately while the file rides on
-    /// the user's cursor until dropped onto Explorer, Discord, browsers, etc.
-    pub fn start_drag(path: &Path) -> Result<(), String> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn ReleaseCapture() -> i32;
+        fn GetAsyncKeyState(vkey: i32) -> i16;
+        fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
+    }
+
+    const VK_LBUTTON: i32 = 0x01;
+    const SW_HIDE: i32 = 0;
+    const SW_SHOWNOACTIVATE: i32 = 4;
+
+    /// Starts a real native OLE file drag (`DoDragDrop`) on the main UI thread
+    /// (which owns the WebView2 message queue and active mouse input state).
+    /// Temporarily hides the overlay window during the drag so the user can
+    /// drop the file straight onto Explorer, Discord, browsers, etc.
+    pub fn start_drag(hwnd: Option<isize>, path: &Path) -> Result<(), String> {
         let norm = path.to_string_lossy().replace('/', "\\");
         let wide: Vec<u16> = norm.encode_utf16().chain(std::iter::once(0)).collect();
-        thread::spawn(move || unsafe {
+
+        unsafe {
+            if (GetAsyncKeyState(VK_LBUTTON) & (0x8000u16 as i16)) == 0 {
+                log::info!("shelf drag skipped: left mouse button not held for {norm}");
+                return Ok(());
+            }
+
             let hr_ole = OleInitialize(std::ptr::null_mut());
+            // S_OK (0) means we initialized OLE; S_FALSE (1) means it was already initialized.
+            let need_uninit = hr_ole == S_OK;
             if hr_ole < 0 {
                 log::warn!("OleInitialize failed for shelf drag: {hr_ole:#x}");
-                return;
+                return Err(format!("OleInitialize failed: {hr_ole:#x}"));
             }
+
             let mut shell_item: *mut std::ffi::c_void = std::ptr::null_mut();
             let hr_item = SHCreateItemFromParsingName(
                 wide.as_ptr(),
@@ -410,40 +431,62 @@ mod native {
                 &IID_ISHELLITEM,
                 &mut shell_item,
             );
-            if hr_item == 0 && !shell_item.is_null() {
-                let mut data_obj: *mut std::ffi::c_void = std::ptr::null_mut();
-                let vtbl = &*(*(shell_item as *mut *const IShellItemVtbl));
-                let hr_data = (vtbl.bind_to_handler)(
-                    shell_item,
-                    std::ptr::null_mut(),
-                    &BHID_DATAOBJECT,
-                    &IID_IDATAOBJECT,
-                    &mut data_obj,
-                );
-                if hr_data == 0 && !data_obj.is_null() {
-                    let drop_src = Box::into_raw(Box::new(DropSource {
-                        vtbl: &DROP_SOURCE_VTBL,
-                        refs: std::sync::atomic::AtomicU32::new(1),
-                    })) as *mut std::ffi::c_void;
-                    let mut effect: u32 = 0;
-                    let _ = DoDragDrop(
-                        data_obj,
-                        drop_src,
-                        DROPEFFECT_COPY | DROPEFFECT_LINK,
-                        &mut effect,
-                    );
-                    ds_release(drop_src);
-                    let data_vtbl = &*(*(data_obj as *mut *const IUnknownVtbl));
-                    (data_vtbl.release)(data_obj);
-                } else {
-                    log::warn!("IShellItem::BindToHandler failed for shelf drag: {hr_data:#x}");
+            if hr_item != 0 || shell_item.is_null() {
+                log::warn!("SHCreateItemFromParsingName failed ({hr_item:#x}) for {norm}");
+                if need_uninit {
+                    OleUninitialize();
                 }
-                (vtbl.base.release)(shell_item);
-            } else {
-                log::warn!("SHCreateItemFromParsingName failed for shelf drag: {hr_item:#x}");
+                return Err(format!("SHCreateItemFromParsingName failed: {hr_item:#x}"));
             }
-            OleUninitialize();
-        });
+
+            let mut data_obj: *mut std::ffi::c_void = std::ptr::null_mut();
+            let vtbl = &*(*(shell_item as *mut *const IShellItemVtbl));
+            let hr_data = (vtbl.bind_to_handler)(
+                shell_item,
+                std::ptr::null_mut(),
+                &BHID_DATAOBJECT,
+                &IID_IDATAOBJECT,
+                &mut data_obj,
+            );
+            if hr_data != 0 || data_obj.is_null() {
+                log::warn!("IShellItem::BindToHandler failed ({hr_data:#x}) for {norm}");
+                (vtbl.base.release)(shell_item);
+                if need_uninit {
+                    OleUninitialize();
+                }
+                return Err(format!("IShellItem::BindToHandler failed: {hr_data:#x}"));
+            }
+
+            let _ = ReleaseCapture();
+            if let Some(h) = hwnd {
+                let _ = ShowWindow(h, SW_HIDE);
+            }
+
+            let drop_src = Box::into_raw(Box::new(DropSource {
+                vtbl: &DROP_SOURCE_VTBL,
+                refs: std::sync::atomic::AtomicU32::new(1),
+            })) as *mut std::ffi::c_void;
+            let mut effect: u32 = 0;
+            let hr_drag = DoDragDrop(
+                data_obj,
+                drop_src,
+                DROPEFFECT_COPY | DROPEFFECT_LINK,
+                &mut effect,
+            );
+            log::info!("shelf drag finished: hr={hr_drag:#x} effect={effect} path={norm}");
+
+            if let Some(h) = hwnd {
+                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            }
+
+            ds_release(drop_src);
+            let data_vtbl = &*(*(data_obj as *mut *const IUnknownVtbl));
+            (data_vtbl.release)(data_obj);
+            (vtbl.base.release)(shell_item);
+            if need_uninit {
+                OleUninitialize();
+            }
+        }
         Ok(())
     }
 
@@ -547,7 +590,7 @@ mod native {
     pub fn reveal_path(_path: &Path) -> Result<(), String> {
         Err("Revealing files is only available on Windows.".to_string())
     }
-    pub fn start_drag(_path: &Path) -> Result<(), String> {
+    pub fn start_drag(_hwnd: Option<isize>, _path: &Path) -> Result<(), String> {
         Err("Dragging files is only available on Windows.".to_string())
     }
 }
@@ -658,7 +701,8 @@ pub fn reveal_shelf_path(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn start_shelf_drag(path: String) -> Result<(), String> {
+pub fn start_shelf_drag(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri::Manager;
     let cleaned = clean_path(&path);
     if cleaned.is_empty() {
         return Err("Path not found.".to_string());
@@ -667,5 +711,13 @@ pub fn start_shelf_drag(path: String) -> Result<(), String> {
     if !abs.exists() {
         return Err("Path not found.".to_string());
     }
-    native::start_drag(&abs)
+    let hwnd = app
+        .get_webview_window("main")
+        .and_then(|window| crate::widgets::raw_hwnd(&window));
+    app.run_on_main_thread(move || {
+        if let Err(err) = native::start_drag(hwnd, &abs) {
+            log::warn!("Shelf drag error: {err}");
+        }
+    })
+    .map_err(|error| error.to_string())
 }
