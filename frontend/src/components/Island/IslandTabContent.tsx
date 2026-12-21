@@ -45,6 +45,7 @@ interface IslandTabContentProps {
   wallpaper: React.ComponentProps<typeof WallpaperTabType>;
   power: React.ComponentProps<typeof PowerTabType>;
   notes: NotesApi;
+  onAskFile?: (filePath: string) => void;
   onRunSpeedTest: (durationSeconds: number) => void;
 }
 
@@ -64,6 +65,7 @@ export const IslandTabContent: React.FC<IslandTabContentProps> = ({
   wallpaper,
   power,
   notes,
+  onAskFile,
   onRunSpeedTest,
 }) => {
   if (tab === 'controls') {
@@ -122,7 +124,7 @@ export const IslandTabContent: React.FC<IslandTabContentProps> = ({
   if (tab === 'shelf') {
     return (
       <React.Suspense fallback={<TabFallback />}>
-        <ShelfTab />
+        <ShelfTab onAskFile={onAskFile} />
       </React.Suspense>
     );
   }

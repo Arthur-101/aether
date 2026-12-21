@@ -27,6 +27,7 @@ interface IslandBodyProps {
   wallpaper: React.ComponentProps<typeof WallpaperTab>;
   power: React.ComponentProps<typeof PowerTab>;
   notes: NotesApi;
+  onAskFile?: (filePath: string) => void;
   onRunSpeedTest: (durationSeconds: number) => void;
   /** Reports the natural height of the rendered body so the shell can fit it. */
   onMeasured: (height: number) => void;
@@ -55,6 +56,7 @@ export const IslandBody: React.FC<IslandBodyProps> = ({
   wallpaper,
   power,
   notes,
+  onAskFile,
   onRunSpeedTest,
   onMeasured,
   onTabsWidth,
@@ -120,6 +122,7 @@ export const IslandBody: React.FC<IslandBodyProps> = ({
             wallpaper={wallpaper}
             power={power}
             notes={notes}
+            onAskFile={onAskFile}
             onRunSpeedTest={onRunSpeedTest}
           />
         </div>

@@ -13,6 +13,7 @@ import {
   Loader2,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -164,7 +165,11 @@ function toFileUri(path: string): string {
  * Native drops are webview-wide, so this tab claims them while mounted; Quick
  * Chat then ignores the same drop. Nothing is copied until Copy is pressed.
  */
-export const ShelfTab: React.FC = () => {
+interface ShelfTabProps {
+  onAskFile?: (filePath: string) => void;
+}
+
+export const ShelfTab: React.FC<ShelfTabProps> = ({ onAskFile }) => {
   const [items, setItems] = useState<ShelfItem[]>([]);
   const [dragging, setDragging] = useState(false);
   const [gulping, setGulping] = useState(false);
@@ -704,6 +709,18 @@ export const ShelfTab: React.FC = () => {
               ) : null;
               const actions = (
                 <>
+                  {onAskFile && !item.is_dir ? (
+                    <button
+                      type="button"
+                      title="Ask AI about this file"
+                      aria-label={`Ask AI about ${item.name}`}
+                      onClick={() => onAskFile(item.path)}
+                      disabled={!item.exists || busy}
+                      className={actionClass}
+                    >
+                      <Sparkles size={actionSize} className="text-[var(--aether-accent-text)]" />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     title="Copy file"

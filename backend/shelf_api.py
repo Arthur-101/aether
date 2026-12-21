@@ -36,6 +36,7 @@ _SHELF_FILE = "shelf.json"
 _CF_HDROP = 15
 _GMEM_MOVEABLE = 0x0002
 _THUMBNAIL_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".svg"}
+_VIDEO_THUMBNAIL_EXTENSIONS = {".mp4", ".webm", ".mkv", ".mov", ".avi", ".m4v", ".wmv"}
 _THUMBNAIL_SIZE = (256, 256)
 _THUMBNAIL_CACHE = {"Cache-Control": "private, max-age=300"}
 
@@ -53,6 +54,60 @@ def _is_supported_image(path: str) -> bool:
         os.path.isfile(path)
         and os.path.splitext(path)[1].lower() in _THUMBNAIL_EXTENSIONS
     )
+
+
+def _is_supported_video(path: str) -> bool:
+    return (
+        os.path.isfile(path)
+        and os.path.splitext(path)[1].lower() in _VIDEO_THUMBNAIL_EXTENSIONS
+    )
+
+
+def _has_thumbnail(path: str) -> bool:
+    return _is_supported_image(path) or _is_supported_video(path)
+
+
+def _video_thumbnail_bytes(item_id: str, path: str) -> bytes | None:
+    """Extracts and caches a small PNG frame for a Shelf video via FFmpeg."""
+    from .download_api import find_ffmpeg
+
+    ffmpeg = find_ffmpeg()
+    if not ffmpeg:
+        return None
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    cache_dir = get_app_dir() / "shelf_thumbs"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = cache_dir / f"{item_id}_{stat.st_mtime_ns}_{stat.st_size}.png"
+    if cache_file.is_file() and cache_file.stat().st_size > 0:
+        return cache_file.read_bytes()
+
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if sys.platform.startswith("win") else 0
+    for seek in ("00:00:01", "00:00:00"):
+        try:
+            subprocess.run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-ss", seek,
+                    "-i", path,
+                    "-frames:v", "1",
+                    "-vf", "scale=320:-1",
+                    "-f", "image2",
+                    str(cache_file),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+                creationflags=flags,
+            )
+            if cache_file.is_file() and cache_file.stat().st_size > 0:
+                return cache_file.read_bytes()
+        except Exception:
+            continue
+    return None
 
 
 class ShelfPaths(BaseModel):
@@ -150,7 +205,7 @@ def _snapshot(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 "downloaded": bool(item.get("downloaded", False)),
                 "thumbnail_url": (
                     f"http://127.0.0.1:8765/api/shelf/{item['id']}/thumbnail"
-                    if exists and _is_supported_image(path)
+                    if exists and _has_thumbnail(path)
                     else None
                 ),
             }
@@ -286,6 +341,11 @@ def shelf_thumbnail(item_id: str):
     if item is None:
         raise HTTPException(status_code=404, detail="Item not found.")
     path = item["path"]
+    if _is_supported_video(path):
+        data = _video_thumbnail_bytes(item_id, path)
+        if not data:
+            raise HTTPException(status_code=404, detail="No thumbnail available.")
+        return Response(content=data, media_type="image/png", headers=_THUMBNAIL_CACHE)
     if not _is_supported_image(path):
         raise HTTPException(status_code=404, detail="No thumbnail available.")
     if os.path.splitext(path)[1].lower() == ".svg":

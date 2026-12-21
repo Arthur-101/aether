@@ -11,7 +11,10 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const SHELF_FILE: &str = "shelf.json";
-const THUMB_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg"];
+const THUMB_EXTS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg",
+    "mp4", "webm", "mkv", "mov", "avi", "m4v", "wmv",
+];
 
 static LOCK: Mutex<()> = Mutex::new(());
 

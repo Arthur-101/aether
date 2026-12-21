@@ -107,7 +107,7 @@ async def lifespan(app: FastAPI):
         logger.info("Aether daemon stopped.")
 
 
-app = FastAPI(title="Aether", version="1.1.0", lifespan=lifespan)
+app = FastAPI(title="Aether", version="1.2.0", lifespan=lifespan)
 app.include_router(config_router)
 app.include_router(currency_router)
 app.include_router(system_router)

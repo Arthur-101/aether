@@ -12,7 +12,7 @@
      that already synced that section keeps its old copy, since sections are
      only ever added; delete its "What's New" note to re-sync from scratch. -->
 
-## Unreleased — 21 December 2026
+## 1.2.0 — 21 December 2026
 
 ### Full Top Bar mode
 - Switch between the classic **Notch** and a full-width **Full Top Bar** in **Settings → Appearance**, with **Attached** or **Floating** placement.
@@ -22,9 +22,13 @@
 ![Full Top Bar with active windows, stacked taskbar dock, and live CPU/GPU/TEMP/RAM readouts](assets/whats-new-1.2-fullbar.png)
 
 ### Shelf tab & native drag-out
-- New **Shelf** tab for temporary file references (manual cleanup, no duplicate copies), with **Grid** and **List** views, image thumbnails, paste-a-path input, Copy all, Reveal in Explorer, and a drop gulp animation.
+- New **Shelf** tab for temporary file references (manual cleanup, no duplicate copies), with **Grid** and **List** views, **image and video thumbnails** (FFmpeg frame extraction with disk cache), paste-a-path input, **Ask AI** button to attach any file straight into Quick Chat, Copy all, Reveal in Explorer, and a drop gulp animation.
 - **Drag files straight out of the Shelf**: hold and drag any item to collapse the overlay and carry the real Windows file on your cursor into Explorer, Discord, browsers, or any app.
 - Choose whether files dropped onto the pill go to **Shelf** (default) or **Quick Chat**.
+
+### Wallper integration
+- The **Other apps you may like** card in **Settings → Components** now fetches the **latest** Wallper release automatically (currently `v1.1.0`) and always links straight to the newest setup installer.
+- Verified live integration with Wallper `v1.1.0` (`install.json`, `state.json`, active wallpaper, and recent list).
 
 ### Link downloads (direct + yt-dlp)
 - Paste any image, video, or file link in **Universal Input** or at the top of the **Shelf** tab to download straight to your configured folder, with progress shown in the pill even when collapsed.

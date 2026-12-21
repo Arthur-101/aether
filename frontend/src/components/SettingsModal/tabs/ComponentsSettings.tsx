@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -59,11 +59,25 @@ function formatSize(bytes: number): string {
 const accentButtonClass =
   'accent-fill inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[10px] font-semibold transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--aether-accent)]';
 
-const WALLPER_VERSION = 'v1.0.0';
-const WALLPER_DOWNLOAD_URL =
-  'https://github.com/Arthur-101/Wallper/releases/download/v1.0.0/Wallper-Setup-1.0.0.exe';
-const WALLPER_RELEASE_URL =
-  'https://github.com/Arthur-101/Wallper/releases/tag/v1.0.0';
+const WALLPER_LATEST_API =
+  'https://api.github.com/repos/Arthur-101/Wallper/releases/latest';
+const WALLPER_FALLBACK_VERSION = 'v1.1.0';
+const WALLPER_FALLBACK_DOWNLOAD_URL =
+  'https://github.com/Arthur-101/Wallper/releases/download/v1.1.0/Wallper-Setup-1.1.0.exe';
+const WALLPER_LATEST_PAGE_URL =
+  'https://github.com/Arthur-101/Wallper/releases/latest';
+
+interface WallperReleaseInfo {
+  version: string;
+  downloadUrl: string;
+  releaseUrl: string;
+}
+
+const DEFAULT_WALLPER_RELEASE: WallperReleaseInfo = {
+  version: WALLPER_FALLBACK_VERSION,
+  downloadUrl: WALLPER_FALLBACK_DOWNLOAD_URL,
+  releaseUrl: WALLPER_LATEST_PAGE_URL,
+};
 
 async function openWallperUrl(url: string): Promise<void> {
   const opened = await openExternalTarget(url);
@@ -203,6 +217,52 @@ export const ComponentsSettings: React.FC<ComponentsSettingsProps> = ({
     onRefresh();
   }, [onRefresh]);
 
+  const [wallperRelease, setWallperRelease] = useState<WallperReleaseInfo>(
+    DEFAULT_WALLPER_RELEASE
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(WALLPER_LATEST_API, {
+      headers: { Accept: 'application/vnd.github+json' },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data || typeof data !== 'object') return;
+        const tag = typeof data.tag_name === 'string' ? data.tag_name.trim() : '';
+        const releaseUrl =
+          typeof data.html_url === 'string' && data.html_url.trim()
+            ? data.html_url.trim()
+            : WALLPER_LATEST_PAGE_URL;
+        const assets = Array.isArray(data.assets) ? data.assets : [];
+        const exeAsset =
+          assets.find(
+            (a: { name?: string; browser_download_url?: string }) =>
+              typeof a?.name === 'string' &&
+              a.name.toLowerCase().endsWith('.exe') &&
+              a.name.toLowerCase().includes('setup')
+          ) ??
+          assets.find(
+            (a: { name?: string; browser_download_url?: string }) =>
+              typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')
+          );
+        const downloadUrl =
+          typeof exeAsset?.browser_download_url === 'string' &&
+          exeAsset.browser_download_url.trim()
+            ? exeAsset.browser_download_url.trim()
+            : releaseUrl;
+        setWallperRelease({
+          version: tag || WALLPER_FALLBACK_VERSION,
+          downloadUrl,
+          releaseUrl,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const list = components ?? [];
   const busy = progress !== null;
 
@@ -229,17 +289,17 @@ export const ComponentsSettings: React.FC<ComponentsSettingsProps> = ({
                   Wallper
                 </span>
                 <span className="rounded-full border border-[var(--aether-line-soft)] px-1.5 py-px text-[8px] font-semibold text-[var(--aether-text-3)]">
-                  {WALLPER_VERSION}
+                  {wallperRelease.version}
                 </span>
               </div>
               <p className="mt-0.5 text-[9px] leading-snug text-[var(--aether-text-3)]">
-                Interactive live wallpapers for Windows — native GPU shaders and 3D scenes that run alongside Aether.
+                Interactive live wallpapers for Windows — native GPU shaders and 3D scenes that run alongside Aether. Always links to the latest release.
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
               <button
                 type="button"
-                onClick={() => openWallperUrl(WALLPER_RELEASE_URL)}
+                onClick={() => openWallperUrl(wallperRelease.releaseUrl)}
                 className={settingsSecondaryButtonClass}
               >
                 <ExternalLink size={12} />
@@ -247,7 +307,7 @@ export const ComponentsSettings: React.FC<ComponentsSettingsProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => openWallperUrl(WALLPER_DOWNLOAD_URL)}
+                onClick={() => openWallperUrl(wallperRelease.downloadUrl)}
                 className={accentButtonClass}
               >
                 <Download size={12} />

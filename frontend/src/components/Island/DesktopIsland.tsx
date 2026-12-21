@@ -756,6 +756,7 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
               onAskAether: askAether,
             }}
             notes={tabNotes}
+            onAskFile={onAskFile}
             onMeasured={handleMeasured}
             onTabsWidth={handleTabsWidth}
           />
