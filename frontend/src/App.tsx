@@ -226,7 +226,10 @@ export function App() {
     cancelMediaJob,
   } = useBackendSocket();
 
-  useClickThrough(subscribeMouse, connected);
+  // In Tauri, Rust's native mouse_tracker.rs streams global cursor coordinates
+  // even while the Python backend is offline (e.g. lazy_backend mode), so
+  // hover/click hit-testing never locks the overlay into click-through.
+  useClickThrough(subscribeMouse, connected || isTauri());
 
   // One silent check per launch; the notice and install flow live in the
   // notification column so the window grows with them.

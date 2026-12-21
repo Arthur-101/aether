@@ -73,10 +73,9 @@ export function useClickThrough(
 
     // Start fully click-through. The first mouse position re-enables UI hover.
     if (!connected) {
-      // Offline: the Python cursor stream is gone, so per-region hit-testing
-      // cannot run. Keep the overlay click-through — making the fullscreen
-      // window interactive would trap the user's entire desktop. Retry until
-      // the OS confirms the state instead of trusting an unverified ref.
+      // Offline (browser preview only — in Tauri, Rust's mouse_tracker.rs
+      // keeps cursor coordinates flowing even without the Python daemon). Keep
+      // the overlay click-through so an unreachable window never traps input.
       ignoreRef.current = null;
       void applyIgnore(true);
       const retry = window.setInterval(() => {

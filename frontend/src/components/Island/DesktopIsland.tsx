@@ -360,10 +360,11 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
   // on screen through the drop reaction so the storyboard is never cut short.
   const suspendAutoHide =
     hidden || autoHideSuspended || isExpanded || focusWithin || fileDropPhase !== 'idle';
+  const cursorStreamActive = connected || isTauri();
   const { tucked } = useAutoHidePill({
     // A visible notification is more important than a tucked pill: reveal the
     // pill and hold it out until the notification clears.
-    enabled: appearance.auto_hide_pill && connected && !notificationActive,
+    enabled: appearance.auto_hide_pill && cursorStreamActive && !notificationActive,
     suspended: suspendAutoHide,
     subscribeMouse,
     metrics: shellMetrics,
@@ -482,7 +483,7 @@ export const DesktopIsland: React.FC<DesktopIslandProps> = ({
       appearance.bar_placement ?? 'attached'
     }`,
   });
-  const showRevealSensor = tucked && appearance.auto_hide_pill && connected && !suspendAutoHide;
+  const showRevealSensor = tucked && appearance.auto_hide_pill && cursorStreamActive && !suspendAutoHide;
   const dropCopy =
     fileDropPhase === 'hover'
       ? 'Drop file here'
