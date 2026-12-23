@@ -12,12 +12,7 @@ const CONFIG_FILE: &str = "config.json";
 static LOCK: Mutex<()> = Mutex::new(());
 
 fn config_path() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("Aether");
-    let _ = fs::create_dir_all(&dir);
-    dir.join(CONFIG_FILE)
+    crate::paths::app_data_dir().join(CONFIG_FILE)
 }
 
 fn read_map() -> Map<String, Value> {

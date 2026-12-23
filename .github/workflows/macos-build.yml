@@ -1,0 +1,70 @@
+name: macOS Build (Phase 0)
+
+# Builds an unsigned Apple Silicon (arm64) Aether.dmg to verify cross-platform
+# compilation of the Rust overlay, React UI, and PyInstaller daemon sidecar.
+# Runs independently of the Windows release workflow until Phase 1 is verified.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "backend/requirements.txt"
+      - "aether-backend.spec"
+      - "build_sidecar.sh"
+      - ".github/workflows/macos-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-arm64:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: frontend/src-tauri -> target
+
+      - name: Install backend dependencies
+        run: |
+          grep -v '^\s*llama-cpp-python' backend/requirements.txt > "$RUNNER_TEMP/aether-macos-requirements.txt"
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r "$RUNNER_TEMP/aether-macos-requirements.txt" pyinstaller==6.22.3
+
+      - name: Build the frozen daemon sidecar
+        env:
+          AETHER_PYTHON: python3
+        run: |
+          chmod +x build_sidecar.sh
+          ./build_sidecar.sh
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build unsigned Aether.dmg
+        working-directory: frontend
+        run: npx tauri build --target aarch64-apple-darwin --bundles dmg
+
+      - name: Upload Aether.dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aether-macos-arm64-dmg
+          path: frontend/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          retention-days: 14

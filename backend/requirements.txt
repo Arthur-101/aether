@@ -20,16 +20,16 @@ APScheduler>=3.10.4
 
 # OS Hooks & Telemetry
 pynput>=1.7.7
-pywin32>=306
-pywinauto>=0.6.8
-pycaw>=20240210
+pywin32>=306; sys_platform == 'win32'
+pywinauto>=0.6.8; sys_platform == 'win32'
+pycaw>=20240210; sys_platform == 'win32'
 mss>=9.0.1
 pyperclip>=1.9.0
-keyboard>=0.13.5
+keyboard>=0.13.5; sys_platform == 'win32'
 psutil>=6.0.0
-winsdk>=1.0.0b10
-nvidia-ml-py>=12.0.0
-screen-brightness-control>=0.23.0
+winsdk>=1.0.0b10; sys_platform == 'win32'
+nvidia-ml-py>=12.0.0; sys_platform == 'win32'
+screen-brightness-control>=0.23.0; sys_platform == 'win32'
 
 # Cloud LLM Providers (Gemini / Groq / OpenAI via LiteLLM)
 litellm>=1.50.0
@@ -37,7 +37,7 @@ litellm>=1.50.0
 # Audio & Voice Pipeline (Phonon-2, local ONNX TTS)
 sounddevice>=0.5.0
 soundfile>=0.12.1
-pyaudiowpatch>=0.2.12
+pyaudiowpatch>=0.2.12; sys_platform == 'win32'
 onnxruntime>=1.19.0
 numpy>=1.26.0
 # Grapheme-to-phoneme for phoneme-token TTS models (Kokoro family) is provided

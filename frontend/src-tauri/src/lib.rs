@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use tauri::{Manager, PhysicalPosition, PhysicalSize};
 
 mod appbar;
@@ -10,6 +8,7 @@ mod dictionary;
 mod external_window;
 mod mouse_tracker;
 mod overlay;
+mod paths;
 mod picker;
 mod power;
 mod settings_window;
@@ -21,17 +20,6 @@ mod tray;
 mod webview_memory;
 mod widgets;
 mod windows_bar;
-
-/// Rotating overlay logs live beside the daemon's, under `%LOCALAPPDATA%\Aether\Logs`.
-/// A windowed release build discards stderr, so this is the only place quit-time and
-/// crash-adjacent messages survive.
-fn overlay_log_dir() -> PathBuf {
-  std::env::var_os("LOCALAPPDATA")
-    .map(PathBuf::from)
-    .unwrap_or_else(std::env::temp_dir)
-    .join("Aether")
-    .join("Logs")
-}
 
 /// Shared WebView2 browser flags passed identically to `main`, `settings`, and
 /// every widget window so they share a single `EBWebView` environment and
@@ -104,7 +92,7 @@ pub fn run() {
           .targets([
             tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
             tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
-              path: overlay_log_dir(),
+              path: paths::logs_dir(),
               file_name: Some("aether-overlay".into()),
             }),
           ])

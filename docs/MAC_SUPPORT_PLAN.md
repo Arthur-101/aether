@@ -21,21 +21,22 @@ Phased roadmap for bringing Aether (`v1.2.0`+) to **macOS (Apple Silicon `arm64`
 ## Phase 0 — Cross-Platform Foundation & CI Build
 **Goal:** Compile and launch an unsigned `Aether.dmg` on GitHub Actions `macos-14` (`arm64`) without crashes.
 
-- [ ] **Storage & data paths:** Replace `%APPDATA%` / `%LOCALAPPDATA%` fallbacks with platform helpers:
-  - `frontend/src-tauri/src/config.rs` → `~/Library/Application Support/Aether/config.json`
-  - `frontend/src-tauri/src/shelf.rs` → `~/Library/Application Support/Aether/shelf.json`
-  - `frontend/src-tauri/src/dictionary.rs` → `~/Library/Application Support/Aether/dictionary_cache.json` + components dir (built-in `curl` already works)
-  - `frontend/src-tauri/src/temp_clean.rs` → `$TMPDIR`
-  - `backend/config_manager.py` → confirm macOS app/components/logs directories
-- [ ] **Safe stubs for Windows-only Rust modules** under `#[cfg(not(windows))]`:
-  - `webview_memory.rs` (no-op on WKWebView)
-  - `appbar.rs` (no-op on macOS)
-  - `windows_bar.rs` & `taskbar.rs` (return empty list cleanly)
-- [ ] **PyInstaller sidecar (`aether-backend`):**
-  - Verify `aether-backend.spec` builds on `macos-14` (exclude Windows-only imports like `pywinauto`, `pycaw`, `win32*`, `pynvml`).
-  - Add `build_sidecar.sh` alongside `build_sidecar.ps1`.
-- [ ] **GitHub Actions CI (`.github/workflows/release.yml`):**
-  - Add a `macos-14` (`aarch64-apple-darwin`) job building the sidecar + `.dmg` + updater artifact (`darwin-aarch64` in `latest.json`).
+- [x] **Storage & data paths:** Replaced `%APPDATA%` / `%LOCALAPPDATA%` with shared cross-platform `frontend/src-tauri/src/paths.rs`:
+  - `config.rs` → `~/Library/Application Support/Aether/config.json`
+  - `shelf.rs` → `~/Library/Application Support/Aether/shelf.json`
+  - `dictionary.rs` → `~/Library/Application Support/Aether/dictionary_cache.json` + components dir (built-in `curl` already works)
+  - `lib.rs` → `~/Library/Logs/Aether`
+  - `temp_clean.rs` → `std::env::temp_dir()` (`$TMPDIR` on macOS)
+  - `backend/config_manager.py` → already uses `platformdirs` (`user_data_dir`, `user_log_dir`)
+- [x] **Safe stubs for Windows-only Rust modules** under `#[cfg(not(windows))]`:
+  - `external_window.rs` (wrapped Win32 code under `#[cfg(windows)]` + `open` / `xdg-open` fallback)
+  - `backend.rs` (cross-platform `BACKEND_EXE`: `aether-backend` without `.exe` on macOS/Linux)
+  - `webview_memory.rs`, `appbar.rs`, `windows_bar.rs`, `taskbar.rs` (already gated cleanly)
+- [x] **PyInstaller sidecar (`aether-backend`):**
+  - Added `sys_platform == 'win32'` markers in `backend/requirements.txt` for Windows-only packages.
+  - Added `build_sidecar.sh` alongside `build_sidecar.ps1`.
+- [x] **GitHub Actions CI (`.github/workflows/macos-build.yml`):**
+  - Added standalone `macos-14` (`aarch64-apple-darwin`) workflow building the sidecar + unsigned `Aether.dmg` artifact (keeps Windows `release.yml` undisturbed until Phase 1 is verified).
 
 **Exit criteria:** Clean `Aether.dmg` built by CI, launches on macOS, opens Settings/Chat/Notes/Shelf/Dictionary/Calculator with zero crashes.
 

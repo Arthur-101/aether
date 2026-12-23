@@ -23,6 +23,10 @@ const BACKEND_PORT: u16 = 8765;
 const HEALTH_ADDRESS: &str = "127.0.0.1:8765";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
 #[cfg(windows)]
+const BACKEND_EXE: &str = "aether-backend.exe";
+#[cfg(not(windows))]
+const BACKEND_EXE: &str = "aether-backend";
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The child process, if this launch started one. `None` means a daemon was
@@ -64,7 +68,7 @@ fn health_ok() -> bool {
 fn resolve_exe(app: &AppHandle, override_path: Option<PathBuf>) -> Result<PathBuf, String> {
     if let Some(path) = override_path {
         let path = if path.is_dir() {
-            path.join("aether-backend.exe")
+            path.join(BACKEND_EXE)
         } else {
             path
         };
@@ -72,7 +76,7 @@ fn resolve_exe(app: &AppHandle, override_path: Option<PathBuf>) -> Result<PathBu
             Ok(native_path(path))
         } else {
             Err(format!(
-                "AETHER_BACKEND_PATH does not point to aether-backend.exe: {}",
+                "AETHER_BACKEND_PATH does not point to {BACKEND_EXE}: {}",
                 path.display()
             ))
         };
@@ -82,16 +86,17 @@ fn resolve_exe(app: &AppHandle, override_path: Option<PathBuf>) -> Result<PathBu
         .path()
         .resource_dir()
         .map_err(|error| format!("Could not resolve the resource directory: {error}"))?;
-    let candidate = native_path(
-        resource_dir
-            .join("aether-backend")
-            .join("aether-backend.exe"),
-    );
+    let candidate = native_path(resource_dir.join("aether-backend").join(BACKEND_EXE));
     if candidate.is_file() {
         Ok(candidate)
     } else {
+        let builder = if cfg!(windows) {
+            "build_sidecar.ps1"
+        } else {
+            "build_sidecar.sh"
+        };
         Err(format!(
-            "Bundled backend not found at {}. Run build_sidecar.ps1 before building the installer.",
+            "Bundled backend not found at {}. Run {builder} before building the installer.",
             candidate.display()
         ))
     }

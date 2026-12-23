@@ -59,12 +59,7 @@ static CACHE_LOCK: OnceLock<Mutex<HashMap<String, DictEntry>>> = OnceLock::new()
 static SHARD_LOCK: OnceLock<Mutex<Option<(char, HashMap<String, DictEntry>)>>> = OnceLock::new();
 
 fn app_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("Aether");
-    let _ = fs::create_dir_all(&dir);
-    dir
+    crate::paths::app_data_dir()
 }
 
 fn cache_path() -> PathBuf {
@@ -83,10 +78,7 @@ fn components_root() -> PathBuf {
             return PathBuf::from(custom);
         }
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("Aether").join("components")
+    crate::paths::components_dir()
 }
 
 fn version_key(name: &str) -> Vec<u64> {
