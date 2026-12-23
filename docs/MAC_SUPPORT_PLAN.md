@@ -36,7 +36,7 @@ Phased roadmap for bringing Aether (`v1.2.0`+) to **macOS (Apple Silicon `arm64`
   - Added `sys_platform == 'win32'` markers in `backend/requirements.txt` for Windows-only packages.
   - Added `build_sidecar.sh` alongside `build_sidecar.ps1`.
 - [x] **GitHub Actions CI (`.github/workflows/macos-build.yml`):**
-  - Added standalone `macos-14` (`aarch64-apple-darwin`) workflow building the sidecar + unsigned `Aether.dmg` artifact (keeps Windows `release.yml` undisturbed until Phase 1 is verified).
+  - Added standalone `macos-latest` (`aarch64-apple-darwin`) workflow building the sidecar + unsigned `Aether.dmg` artifact (keeps Windows `release.yml` undisturbed until Phase 1 is verified).
 
 **Exit criteria:** Clean `Aether.dmg` built by CI, launches on macOS, opens Settings/Chat/Notes/Shelf/Dictionary/Calculator with zero crashes.
 
