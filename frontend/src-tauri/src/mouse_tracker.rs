@@ -30,7 +30,43 @@ fn cursor_pos() -> Option<MousePosition> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn cursor_pos() -> Option<MousePosition> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreate(source: *const c_void) -> *mut c_void;
+        fn CGEventGetLocation(event: *const c_void) -> CGPoint;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+
+    unsafe {
+        let ev = CGEventCreate(std::ptr::null());
+        if ev.is_null() {
+            return None;
+        }
+        let pt = CGEventGetLocation(ev);
+        CFRelease(ev);
+        Some(MousePosition {
+            x: pt.x.round() as i32,
+            y: pt.y.round() as i32,
+        })
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn cursor_pos() -> Option<MousePosition> {
     None
 }

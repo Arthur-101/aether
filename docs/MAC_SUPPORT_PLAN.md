@@ -49,22 +49,22 @@ Phased roadmap for bringing Aether (`v1.2.0`+) to **macOS (Apple Silicon `arm64`
   - Use `NSPanel` / `NSWindow` with `nonactivatingPanel` style mask so clicking controls never steals focus from the active app.
   - Float cleanly above normal windows and fullscreen Spaces (`NSWindowCollectionBehaviorCanJoinAllSpaces | FullScreenAuxiliary`).
   - Position cleanly around the macOS menu bar / MacBook notch safe area (`NSScreen.safeAreaInsets` / `auxiliaryTopLeftArea`).
-- [ ] **Cursor tracking (`mouse_tracker.rs`):**
-  - Poll `NSEvent.mouseLocation` (no Accessibility permission required) at 40 ms and emit `aether:mouse-position` for click-through & auto-hide.
-- [ ] **Autostart (`autostart.rs`):**
-  - Write/remove `~/Library/LaunchAgents/com.aether.assistant.plist` (skip dev builds, matching Windows behavior).
-- [ ] **File/folder picker (`picker.rs`):**
-  - Native `NSOpenPanel` (or `tauri-plugin-dialog`) supporting the same filter list and folder selection.
-- [ ] **Power actions (`power.rs`):**
-  - `lock` → `CGSession -suspend` / `pmset displaysleepnow`
+- [x] **Cursor tracking (`mouse_tracker.rs`):**
+  - CoreGraphics `CGEventGetLocation` (zero new crates, no Accessibility permission required) polling at 40 ms and emitting `aether:mouse-position`.
+- [x] **Autostart (`autostart.rs`):**
+  - Write/remove `~/Library/LaunchAgents/com.aether.assistant.plist` (`RunAtLoad` only, no `KeepAlive`; dev builds skipped).
+- [x] **File/folder picker (`picker.rs`):**
+  - Native `osascript` `choose file` / `choose folder` dialog supporting all 8 filter keys and proper AppleScript escaping.
+- [x] **Power actions (`power.rs`):**
+  - `lock` → `pmset displaysleepnow`
   - `sleep` → `pmset sleepnow`
   - `restart` / `shutdown` → `osascript` (`System Events`) with `confirm: true` guard.
-- [ ] **Shelf essentials (`shelf.rs`):**
-  - Clipboard copy → `NSPasteboard` file URLs (`NSFilenamesPboardType` / `NSURL`).
+- [x] **Shelf essentials (`shelf.rs`):**
+  - Clipboard copy → `osascript` `POSIX file` list.
   - Reveal in Finder → `open -R "<path>"`.
-- [ ] **Wallper macOS integration:**
-  - `backend/wallpaper_service.py`: discover Wallper via `~/Library/Application Support/Wallper/install.json` and `state.json` (plus macOS app bundle fallback if needed).
-  - `frontend/src/components/SettingsModal/tabs/ComponentsSettings.tsx`: pick the `.dmg` / macOS release asset on macOS when querying `Arthur-101/Wallper/releases/latest`.
+- [x] **Wallper macOS integration:**
+  - `backend/wallpaper_service.py`: discover Wallper via `~/Library/Application Support/Wallper/install.json` and `state.json`.
+  - `frontend/src/components/SettingsModal/tabs/ComponentsSettings.tsx`: pick the `.dmg` asset on macOS when querying `Arthur-101/Wallper/releases/latest`.
 - [ ] **Components manifest (`aether-packs`):**
   - Reuse `dictionary` pack as-is; add `darwin-arm64` entries for `yt-dlp` and `ffmpeg`.
 

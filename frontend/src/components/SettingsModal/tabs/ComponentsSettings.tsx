@@ -234,22 +234,26 @@ export const ComponentsSettings: React.FC<ComponentsSettingsProps> = ({
           typeof data.html_url === 'string' && data.html_url.trim()
             ? data.html_url.trim()
             : WALLPER_LATEST_PAGE_URL;
+        const isMac =
+          typeof navigator !== 'undefined' &&
+          /mac/i.test(navigator.platform || navigator.userAgent);
+        const preferredExt = isMac ? '.dmg' : '.exe';
         const assets = Array.isArray(data.assets) ? data.assets : [];
-        const exeAsset =
+        const installerAsset =
           assets.find(
             (a: { name?: string; browser_download_url?: string }) =>
               typeof a?.name === 'string' &&
-              a.name.toLowerCase().endsWith('.exe') &&
-              a.name.toLowerCase().includes('setup')
+              a.name.toLowerCase().endsWith(preferredExt) &&
+              (!isMac ? a.name.toLowerCase().includes('setup') : true)
           ) ??
           assets.find(
             (a: { name?: string; browser_download_url?: string }) =>
-              typeof a?.name === 'string' && a.name.toLowerCase().endsWith('.exe')
+              typeof a?.name === 'string' && a.name.toLowerCase().endsWith(preferredExt)
           );
         const downloadUrl =
-          typeof exeAsset?.browser_download_url === 'string' &&
-          exeAsset.browser_download_url.trim()
-            ? exeAsset.browser_download_url.trim()
+          typeof installerAsset?.browser_download_url === 'string' &&
+          installerAsset.browser_download_url.trim()
+            ? installerAsset.browser_download_url.trim()
             : releaseUrl;
         setWallperRelease({
           version: tag || WALLPER_FALLBACK_VERSION,

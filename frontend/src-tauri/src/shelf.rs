@@ -578,7 +578,57 @@ mod native {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod native {
+    use std::path::Path;
+    use std::process::Command;
+
+    fn escape_applescript(value: &str) -> String {
+        value.replace('\\', "\\\\").replace('"', "\\\"")
+    }
+
+    pub fn copy_files(paths: &[String]) -> Result<(), String> {
+        if paths.is_empty() {
+            return Err("No existing paths to copy.".to_string());
+        }
+        let items: Vec<String> = paths
+            .iter()
+            .map(|p| format!("(POSIX file \"{}\")", escape_applescript(p)))
+            .collect();
+        let script = if items.len() == 1 {
+            format!("set the clipboard to {}", items[0])
+        } else {
+            format!("set the clipboard to {{{}}}", items.join(", "))
+        };
+        let status = Command::new("osascript")
+            .args(["-e", &script])
+            .status()
+            .map_err(|error| format!("Could not run osascript: {error}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("Could not put the files on the clipboard.".to_string())
+        }
+    }
+
+    pub fn reveal_path(path: &Path) -> Result<(), String> {
+        let status = Command::new("open")
+            .args(["-R", &path.to_string_lossy()])
+            .status()
+            .map_err(|error| format!("Could not reveal file in Finder: {error}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("Finder could not reveal that item.".to_string())
+        }
+    }
+
+    pub fn start_drag(_hwnd: Option<isize>, _path: &Path) -> Result<(), String> {
+        Err("Native drag-out on macOS arrives in Phase 2 (NSDraggingSession).".to_string())
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod native {
     use std::path::Path;
 

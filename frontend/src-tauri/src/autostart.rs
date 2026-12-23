@@ -140,14 +140,110 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::fs;
+    use std::io;
+    use std::path::PathBuf;
+
+    const LABEL: &str = "com.aether.assistant";
+
+    fn plist_path() -> Result<PathBuf, String> {
+        let home = std::env::var_os("HOME")
+            .ok_or_else(|| "HOME environment variable is not set".to_string())?;
+        Ok(PathBuf::from(home)
+            .join("Library")
+            .join("LaunchAgents")
+            .join("com.aether.assistant.plist"))
+    }
+
+    fn xml_escape(input: &str) -> String {
+        let mut out = String::with_capacity(input.len());
+        for c in input.chars() {
+            match c {
+                '&' => out.push_str("&amp;"),
+                '<' => out.push_str("&lt;"),
+                '>' => out.push_str("&gt;"),
+                '"' => out.push_str("&quot;"),
+                '\'' => out.push_str("&apos;"),
+                _ => out.push(c),
+            }
+        }
+        out
+    }
+
+    pub fn is_enabled() -> Result<bool, String> {
+        let path = plist_path()?;
+        match fs::metadata(&path) {
+            Ok(metadata) => Ok(metadata.is_file()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(format!(
+                "failed to check launch agent {}: {e}",
+                path.display()
+            )),
+        }
+    }
+
+    pub fn set_enabled(enabled: bool) -> Result<(), String> {
+        let path = plist_path()?;
+
+        if !enabled {
+            return match fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(format!(
+                    "failed to remove launch agent {}: {e}",
+                    path.display()
+                )),
+            };
+        }
+
+        let exe = std::env::current_exe()
+            .map_err(|e| format!("failed to resolve current executable: {e}"))?;
+        let exe = xml_escape(&exe.to_string_lossy());
+
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| {
+                format!(
+                    "failed to create launch agents directory {}: {e}",
+                    parent.display()
+                )
+            })?;
+        }
+
+        // RunAtLoad only — no KeepAlive so quitting Aether stays quit.
+        let plist = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{}</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+"#,
+            LABEL, exe
+        );
+
+        fs::write(&path, plist)
+            .map_err(|e| format!("failed to write launch agent {}: {e}", path.display()))
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod platform {
     pub fn is_enabled() -> Result<bool, String> {
         Ok(false)
     }
 
     pub fn set_enabled(_enabled: bool) -> Result<(), String> {
-        Err("Start on startup is only implemented on Windows.".into())
+        Err("Start on startup is only implemented on Windows and macOS.".into())
     }
 }
 

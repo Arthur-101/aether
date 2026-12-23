@@ -235,7 +235,69 @@ mod native {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod native {
+    use std::process::Command;
+
+    fn escape_applescript(s: &str) -> String {
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace(['\r', '\n'], " ")
+    }
+
+    fn run(script: &str) -> Option<String> {
+        let out = Command::new("osascript")
+            .arg("-e")
+            .arg(script)
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let path = String::from_utf8(out.stdout).ok()?;
+        let path = path.trim_end_matches(['\r', '\n']).to_string();
+        if path.is_empty() {
+            None
+        } else {
+            Some(path)
+        }
+    }
+
+    fn type_clause(filter_key: &str) -> &'static str {
+        match filter_key {
+            "gguf" => r#" of type {"gguf"}"#,
+            "onnx" => r#" of type {"onnx"}"#,
+            "image" => {
+                r#" of type {"png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "heic", "svg"}"#
+            }
+            "video" => r#" of type {"mp4", "mov", "mkv", "avi", "webm", "m4v"}"#,
+            "media" => {
+                r#" of type {"mp4", "mov", "mkv", "avi", "webm", "m4v", "mp3", "wav", "flac", "aac", "m4a", "ogg", "png", "jpg", "jpeg", "webp", "gif"}"#
+            }
+            "notes" => r#" of type {"txt", "md", "markdown", "rtf", "rtfd"}"#,
+            "pdf" => r#" of type {"pdf"}"#,
+            _ => "",
+        }
+    }
+
+    pub fn open_file(title: &str, filter_key: &str) -> Option<String> {
+        let prompt = escape_applescript(title);
+        let script = format!(
+            "POSIX path of (choose file with prompt \"{}\"{})",
+            prompt,
+            type_clause(filter_key)
+        );
+        run(&script)
+    }
+
+    pub fn open_folder(title: &str) -> Option<String> {
+        let prompt = escape_applescript(title);
+        let script = format!("POSIX path of (choose folder with prompt \"{}\")", prompt);
+        run(&script)
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod native {
     pub fn open_file(_title: &str, _filter_key: &str) -> Option<String> {
         None

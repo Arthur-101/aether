@@ -14,6 +14,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -40,8 +41,13 @@ _THUMB_LOCK = threading.Lock()
 
 
 def _wallper_data_dir() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")
-    return Path(base) / "Wallper"
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")
+        return Path(base) / "Wallper"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Wallper"
+    xdg = os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")
+    return Path(xdg) / "Wallper"
 
 
 def _read_json_file(path: Path) -> Dict[str, Any]:

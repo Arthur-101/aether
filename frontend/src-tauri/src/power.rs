@@ -102,9 +102,55 @@ fn execute(normalized: &str) -> (bool, &'static str) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn execute(normalized: &str) -> (bool, &'static str) {
+    use std::process::{Command, Stdio};
+
+    let (program, args, ok_msg, err_msg): (&str, &[&str], &'static str, &'static str) =
+        match normalized {
+            "lock" => (
+                "pmset",
+                &["displaysleepnow"],
+                "Locking this Mac.",
+                "macOS rejected the lock request.",
+            ),
+            "sleep" => (
+                "pmset",
+                &["sleepnow"],
+                "Putting this Mac to sleep.",
+                "macOS rejected the sleep request.",
+            ),
+            "restart" => (
+                "osascript",
+                &["-e", "tell application \"System Events\" to restart"],
+                "Restart command sent.",
+                "Could not start the restart command.",
+            ),
+            _ => (
+                "osascript",
+                &["-e", "tell application \"System Events\" to shut down"],
+                "Shut down command sent.",
+                "Could not start the shutdown command.",
+            ),
+        };
+    let ok = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if ok {
+        (true, ok_msg)
+    } else {
+        (false, err_msg)
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn execute(_normalized: &str) -> (bool, &'static str) {
-    (false, "Power actions are only available on Windows.")
+    (false, "Power actions are only available on Windows and macOS.")
 }
 
 #[tauri::command]
