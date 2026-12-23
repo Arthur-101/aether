@@ -361,7 +361,276 @@ mod native {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod native {
+    use std::os::raw::{c_char, c_int, c_void};
+    use std::process::Command;
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    const HOST_CPU_LOAD_INFO: c_int = 3;
+    const HOST_VM_INFO64: c_int = 4;
+
+    type MachPort = u32;
+    type KernReturn = c_int;
+    type MachMsgTypeNumber = u32;
+    type TimeT = i64;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct HostCpuLoadInfo {
+        cpu_ticks: [u32; 4],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    #[allow(dead_code)]
+    struct VmStatistics64 {
+        free_count: u32,
+        active_count: u32,
+        inactive_count: u32,
+        wire_count: u32,
+        zero_fill_count: u64,
+        reactivations: u64,
+        pageins: u64,
+        pageouts: u64,
+        faults: u64,
+        cow_faults: u64,
+        lookups: u64,
+        hits: u64,
+        purges: u64,
+        purgeable_count: u32,
+        speculative_count: u32,
+        decompressions: u64,
+        compressions: u64,
+        swapins: u64,
+        swapouts: u64,
+        compressor_page_count: u32,
+        throttled_count: u32,
+        external_page_count: u32,
+        internal_page_count: u32,
+        total_uncompressed_pages_in_compressor: u64,
+    }
+
+    const _: () = assert!(core::mem::size_of::<HostCpuLoadInfo>() == 16);
+    const _: () = assert!(core::mem::size_of::<VmStatistics64>() == 152);
+
+    #[link(name = "System")]
+    unsafe extern "C" {
+        fn mach_host_self() -> MachPort;
+        fn host_statistics64(
+            host_priv: MachPort,
+            flavor: c_int,
+            host_info64_out: *mut c_int,
+            host_info64_out_cnt: *mut MachMsgTypeNumber,
+        ) -> KernReturn;
+        fn sysctlbyname(
+            name: *const c_char,
+            oldp: *mut c_void,
+            oldlenp: *mut usize,
+            newp: *mut c_void,
+            newlen: usize,
+        ) -> c_int;
+        fn time(t: *mut TimeT) -> TimeT;
+    }
+
+    static CPU_TICKS: OnceLock<Mutex<Option<[u32; 4]>>> = OnceLock::new();
+    static DISK_CACHE: OnceLock<Mutex<Option<(Instant, (f64, f64, f64))>>> = OnceLock::new();
+
+    fn sysctl_u64(name: &[u8]) -> Option<u64> {
+        let mut buf = [0u8; 8];
+        let mut len = buf.len();
+        let kr = unsafe {
+            sysctlbyname(
+                name.as_ptr() as *const c_char,
+                buf.as_mut_ptr() as *mut c_void,
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if kr != 0 {
+            return None;
+        }
+        if len == 8 {
+            Some(u64::from_ne_bytes(buf))
+        } else if len == 4 {
+            let mut small = [0u8; 4];
+            small.copy_from_slice(&buf[..4]);
+            Some(u32::from_ne_bytes(small) as u64)
+        } else {
+            None
+        }
+    }
+
+    fn cpu_percent(host: MachPort) -> f64 {
+        let mut info = HostCpuLoadInfo::default();
+        let mut count = (core::mem::size_of::<HostCpuLoadInfo>() / core::mem::size_of::<u32>())
+            as MachMsgTypeNumber;
+        let kr = unsafe {
+            host_statistics64(
+                host,
+                HOST_CPU_LOAD_INFO,
+                &mut info as *mut HostCpuLoadInfo as *mut c_int,
+                &mut count,
+            )
+        };
+        if kr != 0 || count < 4 {
+            return 0.0;
+        }
+
+        let current = info.cpu_ticks;
+        let cache = CPU_TICKS.get_or_init(|| Mutex::new(None));
+        let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(previous) = guard.replace(current) else {
+            return 0.0;
+        };
+
+        let mut total = 0u64;
+        let mut idle = 0u64;
+        for i in 0..4 {
+            let delta = current[i].wrapping_sub(previous[i]) as u64;
+            total += delta;
+            if i == 2 {
+                idle = delta;
+            }
+        }
+
+        if total == 0 {
+            0.0
+        } else {
+            ((total - idle) as f64 / total as f64) * 100.0
+        }
+    }
+
+    fn ram_info(host: MachPort) -> (f64, f64, f64) {
+        let total_bytes = sysctl_u64(b"hw.memsize\0").unwrap_or(0);
+        let page_size = sysctl_u64(b"hw.pagesize\0").unwrap_or(4096);
+
+        let mut vm = VmStatistics64::default();
+        let mut count = (core::mem::size_of::<VmStatistics64>() / core::mem::size_of::<u32>())
+            as MachMsgTypeNumber;
+        let kr = unsafe {
+            host_statistics64(
+                host,
+                HOST_VM_INFO64,
+                &mut vm as *mut VmStatistics64 as *mut c_int,
+                &mut count,
+            )
+        };
+        if total_bytes == 0 || kr != 0 {
+            return (0.0, 0.0, 0.0);
+        }
+
+        let used_pages =
+            vm.active_count as u64 + vm.wire_count as u64 + vm.compressor_page_count as u64;
+        let used_bytes = used_pages.saturating_mul(page_size);
+
+        let total_gb = total_bytes as f64 / 1024.0 / 1024.0 / 1024.0;
+        let used_gb = used_bytes as f64 / 1024.0 / 1024.0 / 1024.0;
+        let percent = (used_bytes as f64 / total_bytes as f64) * 100.0;
+
+        (percent, used_gb, total_gb)
+    }
+
+    fn disk_info() -> (f64, f64, f64) {
+        let cache = DISK_CACHE.get_or_init(|| Mutex::new(None));
+        if let Ok(guard) = cache.lock() {
+            if let Some((at, val)) = *guard {
+                if at.elapsed() < Duration::from_secs(30) {
+                    return val;
+                }
+            }
+        }
+        let mut result = (0.0, 0.0, 0.0);
+        if let Ok(output) = Command::new("df").args(["-k", "/"]).output() {
+            if output.status.success() {
+                let text = String::from_utf8_lossy(&output.stdout);
+                for line in text.lines() {
+                    let cols: Vec<&str> = line.split_whitespace().collect();
+                    if cols.len() < 3 {
+                        continue;
+                    }
+                    let Ok(total_kb) = cols[1].parse::<u64>() else {
+                        continue;
+                    };
+                    let Ok(used_kb) = cols[2].parse::<u64>() else {
+                        continue;
+                    };
+                    let total_gb = total_kb as f64 / 1024.0 / 1024.0;
+                    let used_gb = used_kb as f64 / 1024.0 / 1024.0;
+                    let percent = if total_kb > 0 {
+                        (used_kb as f64 / total_kb as f64) * 100.0
+                    } else {
+                        0.0
+                    };
+                    result = (percent, used_gb, total_gb);
+                    break;
+                }
+            }
+        }
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some((Instant::now(), result));
+        }
+        result
+    }
+
+    fn uptime_seconds() -> u64 {
+        let mut buf = [0u8; 16];
+        let mut len = buf.len();
+        let kr = unsafe {
+            sysctlbyname(
+                b"kern.boottime\0".as_ptr() as *const c_char,
+                buf.as_mut_ptr() as *mut c_void,
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if kr != 0 || len < 8 {
+            return 0;
+        }
+
+        let mut secs = [0u8; 8];
+        secs.copy_from_slice(&buf[..8]);
+        let boot_sec = i64::from_ne_bytes(secs);
+        let now = unsafe { time(std::ptr::null_mut()) };
+
+        if now > boot_sec {
+            (now - boot_sec) as u64
+        } else {
+            0
+        }
+    }
+
+    pub fn sample() -> super::NativeTelemetry {
+        let host = unsafe { mach_host_self() };
+        let (ram_percent, ram_used_gb, ram_total_gb) = ram_info(host);
+        let (disk_percent, disk_used_gb, disk_total_gb) = disk_info();
+
+        super::NativeTelemetry {
+            cpu_percent: cpu_percent(host),
+            ram_percent,
+            ram_used_gb,
+            ram_total_gb,
+            disk_percent,
+            disk_used_gb,
+            disk_total_gb,
+            uptime_seconds: uptime_seconds(),
+            cpu_threads: std::thread::available_parallelism()
+                .map(|n| n.get() as u32)
+                .unwrap_or(1),
+            gpu_percent: None,
+            gpu_name: None,
+            gpu_vram_gb: None,
+            gpu_vram_used_gb: None,
+            gpu_vram_total_gb: None,
+            gpu_temp_c: None,
+        }
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod native {
     use super::NativeTelemetry;
 

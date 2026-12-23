@@ -96,15 +96,26 @@ pub async fn set_overlay_bounds(
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "The main window is not available".to_string())?;
-    let hwnd = crate::widgets::raw_hwnd(&window)
-        .ok_or_else(|| "The main window has no native handle".to_string())?;
 
     let x = x.round() as i32;
     let y = y.round() as i32;
     let width = width.round().max(1.0) as i32;
     let height = height.round().max(1.0) as i32;
 
-    // Window geometry belongs to the thread that created the window.
-    app.run_on_main_thread(move || native::apply(hwnd, x, y, width, height))
-        .map_err(|error| error.to_string())
+    #[cfg(windows)]
+    {
+        let hwnd = crate::widgets::raw_hwnd(&window)
+            .ok_or_else(|| "The main window has no native handle".to_string())?;
+        // Window geometry belongs to the thread that created the window.
+        app.run_on_main_thread(move || native::apply(hwnd, x, y, width, height))
+            .map_err(|error| error.to_string())
+    }
+
+    #[cfg(not(windows))]
+    {
+        use tauri::{PhysicalPosition, PhysicalSize};
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+        let _ = window.set_size(PhysicalSize::new(width as u32, height as u32));
+        Ok(())
+    }
 }

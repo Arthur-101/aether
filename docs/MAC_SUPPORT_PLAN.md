@@ -38,7 +38,7 @@ Phased roadmap for bringing Aether (`v1.2.0`+) to **macOS (Apple Silicon `arm64`
 - [x] **GitHub Actions CI (`.github/workflows/macos-build.yml`):**
   - Added standalone `macos-latest` (`aarch64-apple-darwin`) workflow building the sidecar + unsigned `Aether.dmg` artifact (keeps Windows `release.yml` undisturbed until Phase 1 is verified).
 
-**Exit criteria:** Clean `Aether.dmg` built by CI, launches on macOS, opens Settings/Chat/Notes/Shelf/Dictionary/Calculator with zero crashes.
+**Exit criteria:** Clean `Aether.dmg` built by CI (`Aether-macos-arm64-dmg`, run `51289134283` passed on `macos-latest`), launches on macOS, opens Settings/Chat/Notes/Shelf/Dictionary/Calculator with zero crashes.
 
 ---
 
@@ -75,10 +75,11 @@ Phased roadmap for bringing Aether (`v1.2.0`+) to **macOS (Apple Silicon `arm64`
 ## Phase 2 — Native macOS Polish & Parity
 **Goal:** Bring full feature parity with Windows `v1.2.0`.
 
-- [ ] **Telemetry (`telemetry.rs`):**
-  - CPU & RAM via Mach `host_statistics64` / `sysctl`.
-  - Disk free space via `statvfs`.
-  - Apple Silicon GPU & temperature via IOKit / powermetrics (fallback gracefully when restricted).
+- [x] **Telemetry (`telemetry.rs`):**
+  - CPU & RAM via Mach `host_statistics64` / `sysctlbyname` (handles 16 KB Apple Silicon pages + `u32`/`u64` sysctl).
+  - Disk free space via cached `df -k /` (30 s TTL).
+  - Uptime via `kern.boottime`.
+  - GPU & temperature stay `None` gracefully until IOKit integration is added.
 - [ ] **Global hotkeys (`backend/os_hooks/hotkeys.py`):**
   - Support macOS modifiers (`Cmd` / `Option` / `Ctrl` / `Shift`) and prompt gracefully for **Accessibility** permission if missing.
   - Ensure `Option+Space` (or `Cmd+Shift+Space`) opens Universal Input without leaking keystrokes.
